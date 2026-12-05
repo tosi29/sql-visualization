@@ -1,0 +1,21 @@
+name: verify-lockfile
+
+# .github/workflows/actions.lock がワークフローと食い違っていないか、
+# 固定したコミットが今も upstream で検証できるかを確かめる。
+# アクションを追加・変更したら `gh actions-lock` で lockfile を作り直す。
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-slim
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/gh-actions-lock@verify/v0.5.1

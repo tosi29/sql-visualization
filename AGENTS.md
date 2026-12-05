@@ -42,4 +42,6 @@ uv run --locked pytest -q
 ```
 
 依存の追加・更新は `uv add` / `uv lock` で行い、`uv.lock` も一緒にコミットする。
+GitHub Actions のアクションは `.github/workflows/actions.lock`（`gh actions-lock` が生成）でコミットを固定する。
+ワークフローの `uses:` を追加・変更したら `gh actions-lock` を実行し、lockfile も一緒にコミットする。CI の verify-lockfile が食い違いを検査する。
 実行できない検証があれば、理由と未確認の範囲を作業報告へ明記する。
