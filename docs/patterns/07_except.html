@@ -9,7 +9,7 @@
 <body>
 <header class="site"><a href="../index.html">SQL の図カタログ</a></header>
 <main>
-<p class="crumb"><a href="../index.html">一覧</a> / 05_except</p>
+<p class="crumb"><a href="../index.html">一覧</a> / 07_except</p>
 <h1>型A EXCEPT 型A（差集合）</h1>
 <p class="summary"><span class="label">何を探しているか</span>products から、【category が「文具」】の行のうち、【price が 1000 以上】の行に入らない行を取り出す。</p>
 <div class="figures">
@@ -22,7 +22,7 @@ EXCEPT
 SELECT id, name, category, price FROM products WHERE price &gt;= 1000;</code></pre>
 <ul class="notes"><li>文具から、1000 円以上のものを除く。上下を入れ替えると意味が変わる。</li><li>WHERE category = &#x27;文具&#x27; AND NOT (price &gt;= 1000) と同じ結果になる（列に NULL が無いとき）。</li></ul>
 </section>
-<nav class="pager"><a class="prev" href="04_intersect.html">← 型A INTERSECT 型A（積集合）</a><a class="next" href="06_union_with_or.html">型B UNION 型A →</a></nav>
+<nav class="pager"><a class="prev" href="06_intersect.html">← 型A INTERSECT 型A（積集合）</a><a class="next" href="08_union_with_or.html">型B UNION 型A →</a></nav>
 </main>
 </body>
 </html>

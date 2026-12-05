@@ -11,12 +11,14 @@ PATTERNS = Path(__file__).resolve().parent.parent / "patterns"
 EXPECTED_IDS: dict[str, set[int]] = {
     "01_single.sql": {1, 2, 3},
     "02_or.sql": {3, 6, 7, 8, 9, 11},
-    "03_union.sql": {1, 2, 3, 6},
-    "04_intersect.sql": {3},
-    "05_except.sql": {1, 2},
-    "06_union_with_or.sql": {1, 2, 4, 5, 6, 7, 8, 9, 10},
-    "07_intersect_with_or.sql": {4, 8, 9},
-    "08_except_with_or.sql": {1, 2, 4, 5},
+    "03_and.sql": {5, 6},
+    "04_and_or_without_parens.sql": {1, 2, 3, 5, 6},
+    "05_union.sql": {1, 2, 3, 6},
+    "06_intersect.sql": {3},
+    "07_except.sql": {1, 2},
+    "08_union_with_or.sql": {1, 2, 4, 5, 6, 7, 8, 9, 10},
+    "09_intersect_with_or.sql": {4, 8, 9},
+    "10_except_with_or.sql": {1, 2, 4, 5},
 }
 
 
@@ -49,9 +51,9 @@ def test_pattern_result(con: duckdb.DuckDBPyConnection, name: str) -> None:
 @pytest.mark.parametrize(
     ("name", "where"),
     [
-        ("03_union.sql", "category = '文具' OR price >= 2000"),
-        ("04_intersect.sql", "category = '文具' AND price >= 1000"),
-        ("05_except.sql", "category = '文具' AND NOT (price >= 1000)"),
+        ("05_union.sql", "category = '文具' OR price >= 2000"),
+        ("06_intersect.sql", "category = '文具' AND price >= 1000"),
+        ("07_except.sql", "category = '文具' AND NOT (price >= 1000)"),
     ],
 )
 def test_set_operation_matches_where(
@@ -60,3 +62,30 @@ def test_set_operation_matches_where(
     by_set = ids(con, (PATTERNS / name).read_text(encoding="utf-8"))
     by_where = ids(con, f"SELECT id FROM products WHERE {where}")
     assert set(by_set) == set(by_where)
+
+
+# AND は OR より先に結びつく。括弧なしの 04 は「文具、または（雑貨で 1000 円以上）」で、
+# OR 側を括弧で囲んだ書き方とは結果が違う。図はこの違いを描き分ける必要がある。
+def test_and_binds_before_or(con: duckdb.DuckDBPyConnection) -> None:
+    unparenthesized = set(
+        ids(
+            con, (PATTERNS / "04_and_or_without_parens.sql").read_text(encoding="utf-8")
+        )
+    )
+    and_first = set(
+        ids(
+            con,
+            "SELECT id FROM products"
+            " WHERE category = '文具' OR (category = '雑貨' AND price >= 1000)",
+        )
+    )
+    or_first = set(
+        ids(
+            con,
+            "SELECT id FROM products"
+            " WHERE (category = '文具' OR category = '雑貨') AND price >= 1000",
+        )
+    )
+    assert unparenthesized == and_first
+    assert unparenthesized != or_first
+    assert or_first == {3, 5, 6}
