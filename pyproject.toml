@@ -5,3 +5,24 @@ requires-python = ">=3.13"
 dependencies = [
     "duckdb>=2.0.1",
 ]
+
+[dependency-groups]
+dev = [
+    "pyright[nodejs]>=1.1.414",
+    "pytest>=9",
+    "ruff>=0.17.6",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+# 行長は formatter に任せる。日本語の文字列とコメントは折り返せないため検査しない。
+ignore = ["E501"]
+
+[tool.pyright]
+venvPath = "."
+venv = ".venv"
+typeCheckingMode = "standard"
+
+[tool.uv]
+# uv add / lock / sync で、公開から3日未満の配布物を解決対象にしない。
+exclude-newer = "3 days"
