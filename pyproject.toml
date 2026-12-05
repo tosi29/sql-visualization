@@ -26,3 +26,7 @@ typeCheckingMode = "standard"
 [tool.uv]
 # uv add / lock / sync で、公開から3日未満の配布物を解決対象にしない。
 exclude-newer = "3 days"
+
+[tool.pytest.ini_options]
+# sqlviz / catalog をインストールせずに読み込めるようにする。
+pythonpath = ["."]
