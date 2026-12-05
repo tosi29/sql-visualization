@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Python 本体は uv が .python-version を読んで用意する。
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+
+      - name: uv のロック済み環境を作成する
+        run: uv sync --locked
+
+      - name: lint と整形
+        run: |
+          uv run --locked ruff check
+          uv run --locked ruff format --check
+
+      - name: 型検査
+        run: uv run --locked pyright
+
+      # テストが 1 本も無い間は pytest が終了コード 5 を返すので、それだけは成功扱いにする。
+      # テストが 1 本でもあれば、失敗は通常どおり CI を落とす。
+      - name: テスト
+        run: |
+          set +e
+          uv run --locked pytest -q
+          code=$?
+          if [ "$code" -eq 5 ]; then
+            echo "テストがまだ無いため skip"
+            exit 0
+          fi
+          exit "$code"
