@@ -29,7 +29,7 @@ def test_parse_single() -> None:
 
 
 def test_parse_or_and_set_operation() -> None:
-    query = parse_sql(read("08_except_with_or.sql"))
+    query = parse_sql(read("10_except_with_or.sql"))
     assert isinstance(query, SetOp)
     assert query.kind == "except"
     assert isinstance(query.left, Select)
@@ -98,7 +98,7 @@ def test_set_operation_over_two_tables_is_refused_when_drawing() -> None:
             "products から、category が「食品」か、price が 2000 以上か、name が「タオル」の行を取り出す。",
         ),
         (
-            "05_except.sql",
+            "07_except.sql",
             "products から、【category が「文具」】の行のうち、【price が 1000 以上】の行に入らない行を取り出す。",
         ),
     ],
@@ -116,10 +116,10 @@ def test_every_pattern_is_drawn(name: str) -> None:
 
 def test_except_draws_the_removed_side_differently() -> None:
     # EXCEPT は向きを取り違えやすいので、除く側（B）は赤い破線で描き分ける。
-    svg = render_svg(parse_sql(read("05_except.sql")))
+    svg = render_svg(parse_sql(read("07_except.sql")))
     assert "除く" in svg
     assert 'stroke="#dc2626" stroke-width="2" stroke-dasharray="6 4"' in svg
-    union = render_svg(parse_sql(read("03_union.sql")))
+    union = render_svg(parse_sql(read("05_union.sql")))
     assert "stroke-dasharray" not in union
 
 
@@ -180,3 +180,28 @@ def test_every_renderer_is_deterministic(renderer: Renderer, name: str) -> None:
             renderer.draw(parse_sql(sql))
         return
     assert first == renderer.draw(parse_sql(sql))
+
+
+def test_and_binds_before_or_in_the_diagram() -> None:
+    # 括弧なしの AND と OR の混在は、AND が先に結びつく。図では値段の関門が
+    # 雑貨の道の中だけに入り、括弧で OR を先にくくった版とは形が変わる。
+    mixed = parse_sql(read("04_and_or_without_parens.sql"))
+    or_first = parse_sql(
+        "SELECT id, name, category, price FROM products"
+        " WHERE (category = '文具' OR category = '雑貨') AND price >= 1000"
+    )
+    assert isinstance(mixed, Select)
+    assert isinstance(mixed.where, BoolGroup)
+    assert mixed.where.kind == "or"
+    assert mixed.where.children[1] == BoolGroup(
+        "and",
+        (
+            Compare("category", "=", Value("雑貨", is_string=True)),
+            Compare("price", ">=", Value("1000", is_string=False)),
+        ),
+    )
+    assert render_svg(mixed) != render_svg(or_first)
+    assert summarize(mixed) == (
+        "products から、category が「文具」か、"
+        "〔category が「雑貨」で、price が 1000 以上〕の行を取り出す。"
+    )

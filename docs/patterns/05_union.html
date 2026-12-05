@@ -9,7 +9,7 @@
 <body>
 <header class="site"><a href="../index.html">SQL の図カタログ</a></header>
 <main>
-<p class="crumb"><a href="../index.html">一覧</a> / 03_union</p>
+<p class="crumb"><a href="../index.html">一覧</a> / 05_union</p>
 <h1>型A UNION 型A（和集合）</h1>
 <p class="summary"><span class="label">何を探しているか</span>products から、【category が「文具」】の行と【price が 2000 以上】の行を合わせた行を取り出す。</p>
 <div class="figures">
@@ -22,7 +22,7 @@ UNION
 SELECT id, name, category, price FROM products WHERE price &gt;= 2000;</code></pre>
 <ul class="notes"><li>文具、または 2000 円以上。両方に当てはまる万年筆は 1 行にまとまる。</li><li>WHERE category = &#x27;文具&#x27; OR price &gt;= 2000 と同じ結果になる。</li></ul>
 </section>
-<nav class="pager"><a class="prev" href="02_or.html">← 型B: 複数の WHERE 条件を OR でつないでしぼる</a><a class="next" href="04_intersect.html">型A INTERSECT 型A（積集合） →</a></nav>
+<nav class="pager"><a class="prev" href="04_and_or_without_parens.html">← AND と OR を括弧なしで混ぜる</a><a class="next" href="06_intersect.html">型A INTERSECT 型A（積集合） →</a></nav>
 </main>
 </body>
 </html>
