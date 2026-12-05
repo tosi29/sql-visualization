@@ -17,10 +17,12 @@ AIが書いたSQLの意味を、一般の人が、決まったルールで描か
   * `parse.py` / `model.py` / `describe.py`: どの描き方にも共通の、SQL を読む部分
   * `renderers/`: 描き方。1 つ 1 ファイルで、`renderers/__init__.py` の `RENDERERS` に登録する
 * `catalog/`: `patterns/` から図のカタログを組み立てるビルドスクリプト
+* `explorations/`: 描き方の候補を手で組んだ見本（1 案 1 フォルダ）。決定論で描く決まりの外に置く。
+  フォルダの `page.html` は `catalog.build` が `docs/explorations/` に写す。詳しくは `explorations/README.md`
 * `docs/`: カタログの生成物（GitHub Pages で公開）。手で編集しない。
   パターンごとのページに、登録した描き方の図を横に並べて見比べられるようにしている
 
-`patterns/` や描画を変えたら `uv run python -m catalog.build` で `docs/` を作り直す。
+`patterns/` や描画、`explorations/` のページを変えたら `uv run python -m catalog.build` で `docs/` を作り直す。
 古いままだとテストが落ちる。
 
 ## 完了前の検証
