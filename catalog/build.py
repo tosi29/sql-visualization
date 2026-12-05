@@ -6,7 +6,10 @@ docs/ は GitHub Pages でそのまま公開する前提の生成物。手で編
 同じ patterns/ からは、いつ実行しても同じファイルができる（時刻や乱数を入れない）。
 
 パターンの SQL ファイルは、先頭の「-- 」で始まる行を見出しと説明として読む。
-1 行目が見出し、残りが説明。それより後ろが SQL の本文として図の横に載る。
+1 行目が見出し、残りが説明。それより後ろが SQL の本文として図の下に載る。
+
+描き方は sqlviz.renderers.RENDERERS の順に、パターンごとのページへ横に並べる。
+同じ SQL を描き方どうしで見比べるためのカタログなので、描き方ごとにページを分けない。
 """
 
 from __future__ import annotations
@@ -17,8 +20,14 @@ from dataclasses import dataclass
 from html import escape
 from pathlib import Path
 
-from sqlviz import UnsupportedSQLError, parse_sql, render_svg, summarize
-from sqlviz.svg import legend
+from sqlviz import (
+    RENDERERS,
+    Query,
+    Renderer,
+    UnsupportedSQLError,
+    parse_sql,
+    summarize,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 PATTERNS = ROOT / "patterns"
@@ -29,14 +38,20 @@ SITE_TITLE = "SQL の図カタログ"
 
 
 @dataclass(frozen=True)
+class Figure:
+    renderer: Renderer
+    svg: str | None
+    error: str | None  # 図にできなかったときの理由
+
+
+@dataclass(frozen=True)
 class Pattern:
     slug: str  # 出力ファイル名に使う。patterns/ からの相対パスを - でつないだもの
     title: str
     notes: tuple[str, ...]
     sql: str  # 見出しのコメントを除いた本文
     summary: str | None
-    svg: str | None
-    error: str | None  # 図にできなかったときの理由
+    figures: tuple[Figure, ...]  # RENDERERS と同じ順
 
 
 def find_patterns(root: Path) -> list[Path]:
@@ -63,12 +78,25 @@ def load_pattern(path: Path, root: Path) -> Pattern:
     notes = tuple(line for line in header[1:] if line)
     try:
         query = parse_sql(text)
-        summary = summarize(query)
-        svg = render_svg(query, title=summary)
-        error = None
     except UnsupportedSQLError as exc:
-        summary, svg, error = None, None, str(exc)
-    return Pattern(slug, title, notes, body, summary, svg, error)
+        figures = tuple(Figure(r, None, str(exc)) for r in RENDERERS)
+        return Pattern(slug, title, notes, body, None, figures)
+    summary = summarize(query)
+    return Pattern(
+        slug,
+        title,
+        notes,
+        body,
+        summary,
+        tuple(draw(r, query, summary) for r in RENDERERS),
+    )
+
+
+def draw(renderer: Renderer, query: Query, summary: str) -> Figure:
+    try:
+        return Figure(renderer, renderer.draw(query, title=summary), None)
+    except UnsupportedSQLError as exc:
+        return Figure(renderer, None, str(exc))
 
 
 def page(title: str, body: str, *, depth: int) -> str:
@@ -91,34 +119,43 @@ def page(title: str, body: str, *, depth: int) -> str:
 """
 
 
-def diagram(pattern: Pattern) -> str:
-    if pattern.svg is not None:
-        return f'<div class="diagram">{pattern.svg}</div>'
-    return f'<p class="unsupported">図にできません: {escape(pattern.error or "")}</p>'
+def diagram(figure: Figure) -> str:
+    if figure.svg is not None:
+        return f'<div class="diagram">{figure.svg}</div>'
+    return f'<p class="unsupported">図にできません: {escape(figure.error or "")}</p>'
+
+
+def legend_html(renderer: Renderer) -> str:
+    items = "\n".join(
+        f"""<li><span class="icon">{svg}</span><span>{escape(text)}</span></li>"""
+        for svg, text in renderer.legend()
+    )
+    return f"""<section class="legend" id="{renderer.key}">
+<h3>{escape(renderer.name)}</h3>
+<p>{escape(renderer.description)}</p>
+<ul>
+{items}
+</ul>
+</section>"""
 
 
 def index_html(patterns: list[Pattern]) -> str:
-    items = "\n".join(
-        f"""<li><span class="icon">{svg}</span><span>{escape(text)}</span></li>"""
-        for svg, text in legend()
-    )
+    legends = "\n".join(legend_html(r) for r in RENDERERS)
     cards = "\n".join(
         f"""<li class="card"><a href="patterns/{p.slug}.html">
 <span class="slug">{escape(p.slug)}</span>
 <span class="title">{escape(p.title)}</span>
 <span class="summary">{escape(p.summary or "図にできません")}</span>
-{diagram(p)}
+{diagram(p.figures[0])}
 </a></li>"""
         for p in patterns
     )
     body = f"""<h1>{escape(SITE_TITLE)}</h1>
 <p class="lead">AI が書いた SQL の意味を、決まったルールで描いた図から読み取るための試作です。図はどれも、SQL を解析してプログラムで描いています。同じ SQL からは、いつも同じ図ができます。</p>
-<section class="legend">
+<section>
 <h2>図の読み方</h2>
-<p>データは上から下へ流れます。</p>
-<ul>
-{items}
-</ul>
+<p>描き方ごとの見本です。パターンのページでは、同じ SQL を描き方ごとに並べています。</p>
+{legends}
 </section>
 <section>
 <h2>パターン</h2>
@@ -141,6 +178,10 @@ def pattern_html(patterns: list[Pattern], i: int) -> str:
     if i + 1 < len(patterns):
         nxt = patterns[i + 1]
         nav.append(f'<a class="next" href="{nxt.slug}.html">{escape(nxt.title)} →</a>')
+    figures = "\n".join(
+        f"""<figure><figcaption><a href="../index.html#{f.renderer.key}">{escape(f.renderer.name)}</a></figcaption>{diagram(f)}</figure>"""
+        for f in p.figures
+    )
     summary = (
         f'<p class="summary"><span class="label">何を探しているか</span>{escape(p.summary)}</p>'
         if p.summary
@@ -149,14 +190,14 @@ def pattern_html(patterns: list[Pattern], i: int) -> str:
     body = f"""<p class="crumb"><a href="../index.html">一覧</a> / {escape(p.slug)}</p>
 <h1>{escape(p.title)}</h1>
 {summary}
-<div class="pair">
-<figure>{diagram(p)}</figure>
+<div class="figures">
+{figures}
+</div>
 <section class="sql">
 <h2>SQL</h2>
 <pre><code>{escape(p.sql)}</code></pre>
 {f'<ul class="notes">{notes}</ul>' if notes else ""}
 </section>
-</div>
 <nav class="pager">{"".join(nav)}</nav>"""
     return page(f"{p.title} | {SITE_TITLE}", body, depth=1)
 

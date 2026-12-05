@@ -2,7 +2,11 @@
 
 from pathlib import Path
 
+import pytest
+
+import catalog.build as build_module
 from catalog.build import DOCS, PATTERNS, build, find_patterns, split_header
+from sqlviz import RENDERERS, Renderer
 
 
 def snapshot(root: Path) -> dict[str, str]:
@@ -51,3 +55,25 @@ def test_committed_docs_are_up_to_date(tmp_path: Path) -> None:
     assert snapshot(DOCS) == snapshot(tmp_path), (
         "docs/ が古いままです。uv run python -m catalog.build を実行してください。"
     )
+
+
+def test_renderers_are_shown_side_by_side(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 描き方を足すと、同じパターンのページに図が並ぶことを確かめる。
+    extra = Renderer(
+        key="dummy",
+        name="見本の描き方",
+        description="テスト用。",
+        render=lambda query, title: "<svg>dummy</svg>",
+        legend=lambda: [],
+    )
+    monkeypatch.setattr(build_module, "RENDERERS", (*RENDERERS, extra))
+    build(PATTERNS, tmp_path)
+    page = (tmp_path / "patterns" / "01_single.html").read_text(encoding="utf-8")
+    assert page.count("<figure>") == len(RENDERERS) + 1
+    assert "データフロー図" in page
+    assert "見本の描き方" in page
+    assert "<svg>dummy</svg>" in page
+    index = (tmp_path / "index.html").read_text(encoding="utf-8")
+    assert 'id="dummy"' in index

@@ -7,8 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from sqlviz import UnsupportedSQLError, parse_sql, render_svg, summarize
+from sqlviz import RENDERERS, Renderer, UnsupportedSQLError, parse_sql, summarize
 from sqlviz.model import BoolGroup, Compare, Not, Select, SetOp, Value
+from sqlviz.renderers.dataflow import render as render_svg
 
 ROOT = Path(__file__).resolve().parent.parent
 PATTERNS = ROOT / "patterns"
@@ -139,9 +140,9 @@ def test_same_sql_gives_same_svg(name: str) -> None:
 def test_same_svg_across_processes() -> None:
     # 別のプロセス・別のハッシュ乱数でも同じ図になることを確かめる。
     script = (
-        "import sys; from pathlib import Path; from sqlviz import parse_sql, render_svg;"
-        "print('\\n'.join(render_svg(parse_sql(Path(p).read_text(encoding='utf-8')))"
-        " for p in sys.argv[1:]))"
+        "import sys; from pathlib import Path; from sqlviz import RENDERERS, parse_sql;"
+        "print('\\n'.join(r.draw(parse_sql(Path(p).read_text(encoding='utf-8')))"
+        " for p in sys.argv[1:] for r in RENDERERS))"
     )
     paths = [str(PATTERNS / name) for name in PATTERN_FILES]
     outputs = []
@@ -158,4 +159,24 @@ def test_same_svg_across_processes() -> None:
         )
         outputs.append(result.stdout)
     assert outputs[0] == outputs[1]
-    assert outputs[0].count("<svg") == len(PATTERN_FILES)
+    assert outputs[0].count("<svg") == len(PATTERN_FILES) * len(RENDERERS)
+
+
+def test_renderer_keys_are_unique_and_simple() -> None:
+    keys = [r.key for r in RENDERERS]
+    assert len(keys) == len(set(keys))
+    assert all(k.isascii() and k.isidentifier() and k.islower() for k in keys)
+
+
+@pytest.mark.parametrize("renderer", RENDERERS, ids=lambda r: r.key)
+@pytest.mark.parametrize("name", PATTERN_FILES)
+def test_every_renderer_is_deterministic(renderer: Renderer, name: str) -> None:
+    sql = read(name)
+    try:
+        first = renderer.draw(parse_sql(sql))
+    except UnsupportedSQLError:
+        # 描けない形を断るのは構わない。ただし毎回同じように断ること。
+        with pytest.raises(UnsupportedSQLError):
+            renderer.draw(parse_sql(sql))
+        return
+    assert first == renderer.draw(parse_sql(sql))

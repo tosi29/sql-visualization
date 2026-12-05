@@ -12,14 +12,12 @@
   EXCEPT で除く側（B）の線は赤い破線にする。
 * 緑の角丸の箱: 結果。
 
-座標は文字数からの見積もりで決める。フォントを測らないので、どの環境でも同じ SVG になる。
 """
 
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from html import escape
 
 from sqlviz.describe import compare_text
 from sqlviz.model import (
@@ -33,14 +31,20 @@ from sqlviz.model import (
     output_columns,
     tables,
 )
+from sqlviz.parse import UnsupportedSQLError
+from sqlviz.renderers.base import Renderer
+from sqlviz.renderers.canvas import (
+    INK,
+    LINE,
+    MUTED,
+    SMALL,
+    Block,
+    Canvas,
+    fmt,
+    render_block,
+    text_width,
+)
 
-FONT = 14
-SMALL = 12
-FONT_FAMILY = "'Hiragino Sans','Noto Sans JP','Yu Gothic',Meiryo,sans-serif"
-
-INK = "#1f2937"
-MUTED = "#6b7280"
-LINE = "#64748b"
 COLOR_A = "#2563eb"
 COLOR_B = "#d97706"
 NEGATIVE = "#dc2626"
@@ -48,82 +52,8 @@ RESULT_FILL = "#bbf7d0"
 RESULT_STROKE = "#16a34a"
 TABLE_FILL = "#e2e8f0"
 
-MARGIN = 24
 ARROW_GAP = 28  # 縦に並べた部品どうしの間隔（矢印の長さ）
 BRANCH_GAP = 28  # 横に並べた流れどうしの間隔
-
-
-def fmt(v: float) -> str:
-    """座標を短く、いつも同じ形の文字列にする。"""
-    s = f"{v:.2f}".rstrip("0").rstrip(".")
-    return "0" if s in ("-0", "") else s
-
-
-def text_width(text: str, size: float = FONT) -> float:
-    """文字幅の見積もり。半角は 0.6 文字分、それ以外は 1 文字分とする。"""
-    return sum(0.6 if ord(ch) < 128 else 1.0 for ch in text) * size
-
-
-class Canvas:
-    def __init__(self) -> None:
-        self.parts: list[str] = []
-
-    def add(self, element: str) -> None:
-        self.parts.append(element)
-
-    def text(
-        self,
-        x: float,
-        y: float,
-        body: str,
-        *,
-        size: float = FONT,
-        fill: str = INK,
-        anchor: str = "middle",
-        weight: str | None = None,
-    ) -> None:
-        bold = f' font-weight="{weight}"' if weight else ""
-        self.add(
-            f'<text x="{fmt(x)}" y="{fmt(y)}" font-size="{fmt(size)}" fill="{fill}" '
-            f'text-anchor="{anchor}"{bold}>{escape(body)}</text>'
-        )
-
-    def wire(
-        self,
-        points: list[tuple[float, float]],
-        *,
-        color: str = LINE,
-        dashed: bool = False,
-        arrow: bool = True,
-    ) -> None:
-        """点を順に結ぶ線。arrow なら最後の点に下向きの矢じりを付ける。"""
-        if arrow:
-            # 矢じりの分だけ線を短くして、先端が線に埋もれないようにする。
-            *head, (lx, ly) = points
-            body = [*head, (lx, ly - 7)]
-        else:
-            body = points
-        dash = ' stroke-dasharray="6 4"' if dashed else ""
-        pts = " ".join(f"{fmt(px)},{fmt(py)}" for px, py in body)
-        self.add(
-            f'<polyline points="{pts}" fill="none" stroke="{color}" stroke-width="2"{dash}/>'
-        )
-        if arrow:
-            lx, ly = points[-1]
-            self.add(
-                f'<polygon points="{fmt(lx - 5)},{fmt(ly - 9)} {fmt(lx + 5)},{fmt(ly - 9)} '
-                f'{fmt(lx)},{fmt(ly)}" fill="{color}"/>'
-            )
-
-
-class Block:
-    """図の部品。幅 w・高さ h の箱に収まり、上辺の中央から入って下辺の中央から出る。"""
-
-    w: float
-    h: float
-
-    def draw(self, c: Canvas, x: float, y: float) -> None:
-        raise NotImplementedError
 
 
 class TableBlock(Block):
@@ -436,8 +366,6 @@ def set_block(query: SetOp) -> Block:
 def diagram_block(query: Query) -> Block:
     names = tables(query)
     if len(names) != 1:
-        from sqlviz.parse import UnsupportedSQLError
-
         raise UnsupportedSQLError("複数の表を読む SQL はまだ図にできません。")
     parts: list[Block] = [TableBlock(names[0])]
     if not (isinstance(query, Select) and query.where is None):
@@ -446,24 +374,7 @@ def diagram_block(query: Query) -> Block:
     return SeriesBlock(parts)
 
 
-def render_block(block: Block, *, margin: float = MARGIN, title: str = "") -> str:
-    """部品 1 つを SVG 文字列にする。白い下地を敷くので、暗い画面でも読める。"""
-    width = block.w + 2 * margin
-    height = block.h + 2 * margin
-    canvas = Canvas()
-    block.draw(canvas, margin, margin)
-    label = f"<title>{escape(title)}</title>" if title else ""
-    return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{fmt(width)}" height="{fmt(height)}" '
-        f'viewBox="0 0 {fmt(width)} {fmt(height)}" role="img" font-family="{FONT_FAMILY}">'
-        f"{label}"
-        f'<rect width="{fmt(width)}" height="{fmt(height)}" fill="#ffffff"/>'
-        + "".join(canvas.parts)
-        + "</svg>"
-    )
-
-
-def render_svg(query: Query, *, title: str = "") -> str:
+def render(query: Query, title: str = "") -> str:
     """問い合わせをデータフロー図の SVG 文字列にする。同じ入力からは同じ文字列が出る。"""
     return render_block(diagram_block(query), title=title)
 
@@ -496,3 +407,12 @@ def legend() -> list[tuple[str, str]]:
         (ResultBlock(("列",)), "結果。"),
     ]
     return [(render_block(block, margin=4), text) for block, text in pairs]
+
+
+RENDERER = Renderer(
+    key="dataflow",
+    name="データフロー図",
+    description="表から結果まで、データが上から下へ流れる道筋として描く。",
+    render=render,
+    legend=legend,
+)

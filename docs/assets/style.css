@@ -46,6 +46,9 @@ h2 { font-size: 1.15rem; margin: 32px 0 8px; }
 .diagram svg { display: block; max-width: 100%; height: auto; border-radius: 8px; }
 .diagram { overflow-x: auto; }
 
+.legend { margin-top: 16px; }
+.legend h3 { font-size: 1rem; margin: 0 0 4px; }
+.legend p { margin: 0 0 8px; color: var(--muted); }
 .legend ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .legend li {
   display: grid; grid-template-columns: 140px 1fr; gap: 12px; align-items: center;
@@ -69,10 +72,11 @@ h2 { font-size: 1.15rem; margin: 32px 0 8px; }
   display: inline-block; margin-right: 8px; padding: 0 8px; border-radius: 999px;
   background: var(--code-bg); color: var(--muted); font-size: 0.8rem;
 }
-.pair { display: grid; gap: 24px; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; margin-top: 16px; }
-@media (max-width: 800px) { .pair { grid-template-columns: minmax(0, 1fr); } }
-figure { margin: 0; }
-.sql h2 { margin-top: 0; }
+/* 描き方ごとの図を横に並べる。狭い画面では縦に積む。 */
+.figures { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); align-items: start; margin-top: 16px; }
+figure { margin: 0; padding: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+figcaption { font-weight: 700; margin-bottom: 8px; }
+figcaption a { color: var(--text); text-decoration: none; }
 pre {
   margin: 0; padding: 12px 14px; overflow-x: auto;
   background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px;

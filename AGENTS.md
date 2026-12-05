@@ -14,8 +14,11 @@ AIが書いたSQLの意味を、一般の人が、決まったルールで描か
 
 * `patterns/`: 図の題材にする SQL（1 パターン 1 ファイル）
 * `sqlviz/`: SQL を解析して図（SVG）を描くライブラリ
+  * `parse.py` / `model.py` / `describe.py`: どの描き方にも共通の、SQL を読む部分
+  * `renderers/`: 描き方。1 つ 1 ファイルで、`renderers/__init__.py` の `RENDERERS` に登録する
 * `catalog/`: `patterns/` から図のカタログを組み立てるビルドスクリプト
-* `docs/`: カタログの生成物（GitHub Pages で公開）。手で編集しない
+* `docs/`: カタログの生成物（GitHub Pages で公開）。手で編集しない。
+  パターンごとのページに、登録した描き方の図を横に並べて見比べられるようにしている
 
 `patterns/` や描画を変えたら `uv run python -m catalog.build` で `docs/` を作り直す。
 古いままだとテストが落ちる。

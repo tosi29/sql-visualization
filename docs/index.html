@@ -11,9 +11,12 @@
 <main>
 <h1>SQL の図カタログ</h1>
 <p class="lead">AI が書いた SQL の意味を、決まったルールで描いた図から読み取るための試作です。図はどれも、SQL を解析してプログラムで描いています。同じ SQL からは、いつも同じ図ができます。</p>
-<section class="legend">
+<section>
 <h2>図の読み方</h2>
-<p>データは上から下へ流れます。</p>
+<p>描き方ごとの見本です。パターンのページでは、同じ SQL を描き方ごとに並べています。</p>
+<section class="legend" id="dataflow">
+<h3>データフロー図</h3>
+<p>表から結果まで、データが上から下へ流れる道筋として描く。</p>
 <ul>
 <li><span class="icon"><svg xmlns="http://www.w3.org/2000/svg" width="148" height="66" viewBox="0 0 148 66" role="img" font-family="'Hiragino Sans','Noto Sans JP','Yu Gothic',Meiryo,sans-serif"><rect width="148" height="66" fill="#ffffff"/><path d="M4,13 A70,9 0 0 0 144,13 V53 A70,9 0 0 1 4,53 Z" fill="#e2e8f0" stroke="#64748b" stroke-width="2"/><ellipse cx="74" cy="13" rx="70" ry="9" fill="#f8fafc" stroke="#64748b" stroke-width="2"/><text x="74" y="44" font-size="14" fill="#1f2937" text-anchor="middle" font-weight="bold">表</text></svg></span><span>データを読む表。</span></li>
 <li><span class="icon"><svg xmlns="http://www.w3.org/2000/svg" width="94" height="48" viewBox="0 0 94 48" role="img" font-family="'Hiragino Sans','Noto Sans JP','Yu Gothic',Meiryo,sans-serif"><rect width="94" height="48" fill="#ffffff"/><rect x="4" y="4" width="86" height="40" rx="6" fill="#ffffff" stroke="#1f2937" stroke-width="2"/><polygon points="18,15 34,15 28,24 28,32 24,34 24,24" fill="#1f2937"/><text x="46" y="29" font-size="14" fill="#1f2937" text-anchor="start">条件</text></svg></span><span>関門。条件に当てはまる行だけが下へ進む。縦に並んだ関門はすべて通る必要がある（AND）。</span></li>
@@ -24,6 +27,7 @@
 <li><span class="icon"><svg xmlns="http://www.w3.org/2000/svg" width="70" height="52" viewBox="0 0 70 52" role="img" font-family="'Hiragino Sans','Noto Sans JP','Yu Gothic',Meiryo,sans-serif"><rect width="70" height="52" fill="#ffffff"/><path d="M35,11.27 A19,19 0 1 0 35,40.73 A19,19 0 0 1 35,11.27 Z" fill="#bbf7d0"/><circle cx="23" cy="26" r="19" fill="none" stroke="#2563eb" stroke-width="2"/><circle cx="47" cy="26" r="19" fill="none" stroke="#dc2626" stroke-width="2"/><text x="15" y="30" font-size="12" fill="#2563eb" text-anchor="middle" font-weight="bold">A</text><text x="55" y="30" font-size="12" fill="#dc2626" text-anchor="middle" font-weight="bold">B</text><text x="78" y="31" font-size="14" fill="#1f2937" text-anchor="start"></text></svg></span><span>A から B に入るものを除く（EXCEPT）。除く側の線は赤い破線。</span></li>
 <li><span class="icon"><svg xmlns="http://www.w3.org/2000/svg" width="128" height="62" viewBox="0 0 128 62" role="img" font-family="'Hiragino Sans','Noto Sans JP','Yu Gothic',Meiryo,sans-serif"><rect width="128" height="62" fill="#ffffff"/><rect x="4" y="4" width="120" height="54" rx="16" fill="#bbf7d0" stroke="#16a34a" stroke-width="2"/><text x="64" y="27" font-size="14" fill="#1f2937" text-anchor="middle" font-weight="bold">結果</text><text x="64" y="46" font-size="12" fill="#6b7280" text-anchor="middle">列: 列</text></svg></span><span>結果。</span></li>
 </ul>
+</section>
 </section>
 <section>
 <h2>パターン</h2>
