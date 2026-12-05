@@ -1,0 +1,84 @@
+/* SQL の図カタログ。catalog/build.py が docs/assets/style.css へ写す。 */
+:root {
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --text: #0f172a;
+  --muted: #475569;
+  --border: #e2e8f0;
+  --accent: #2563eb;
+  --code-bg: #f1f5f9;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b1120;
+    --surface: #111827;
+    --text: #e5e7eb;
+    --muted: #9ca3af;
+    --border: #1f2937;
+    --accent: #60a5fa;
+    --code-bg: #1f2937;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", Meiryo, sans-serif;
+  line-height: 1.7;
+}
+a { color: var(--accent); }
+header.site {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  font-weight: 700;
+}
+header.site a { color: var(--text); text-decoration: none; }
+main { max-width: 1100px; margin: 0 auto; padding: 16px 16px 64px; }
+h1 { font-size: 1.6rem; line-height: 1.4; margin: 16px 0 8px; }
+h2 { font-size: 1.15rem; margin: 32px 0 8px; }
+.lead, .crumb { color: var(--muted); }
+.crumb { font-size: 0.9rem; margin: 8px 0 0; }
+
+/* 図はどの画面でも白い下地のまま見せる（SVG 自身が白を敷いている） */
+.diagram svg { display: block; max-width: 100%; height: auto; border-radius: 8px; }
+.diagram { overflow-x: auto; }
+
+.legend ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.legend li {
+  display: grid; grid-template-columns: 140px 1fr; gap: 12px; align-items: center;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px;
+}
+.legend .icon svg { display: block; max-width: 140px; height: auto; border-radius: 6px; }
+
+.cards { list-style: none; padding: 0; margin: 0; display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.card a {
+  display: flex; flex-direction: column; gap: 6px; height: 100%;
+  padding: 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  color: var(--text); text-decoration: none;
+}
+.card a:hover { border-color: var(--accent); }
+.card .slug { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.8rem; color: var(--muted); }
+.card .title { font-weight: 700; }
+.card .summary { font-size: 0.9rem; color: var(--muted); }
+.card .diagram { margin-top: auto; padding-top: 8px; }
+
+.summary .label {
+  display: inline-block; margin-right: 8px; padding: 0 8px; border-radius: 999px;
+  background: var(--code-bg); color: var(--muted); font-size: 0.8rem;
+}
+.pair { display: grid; gap: 24px; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; margin-top: 16px; }
+@media (max-width: 800px) { .pair { grid-template-columns: minmax(0, 1fr); } }
+figure { margin: 0; }
+.sql h2 { margin-top: 0; }
+pre {
+  margin: 0; padding: 12px 14px; overflow-x: auto;
+  background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px;
+  font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.9rem; line-height: 1.6;
+}
+.notes { color: var(--muted); font-size: 0.9rem; padding-left: 1.2em; }
+.unsupported { padding: 12px; border: 1px dashed #dc2626; border-radius: 8px; color: #dc2626; }
+.pager { display: flex; justify-content: space-between; gap: 16px; margin-top: 32px; flex-wrap: wrap; }
+.pager .next { margin-left: auto; }

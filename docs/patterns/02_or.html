@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>型B: 複数の WHERE 条件を OR でつないでしぼる | SQL の図カタログ</title>
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<header class="site"><a href="../index.html">SQL の図カタログ</a></header>
+<main>
+<p class="crumb"><a href="../index.html">一覧</a> / 02_or</p>
+<h1>型B: 複数の WHERE 条件を OR でつないでしぼる</h1>
+<p class="summary"><span class="label">何を探しているか</span>products から、category が「食品」か、price が 2000 以上か、name が「タオル」の行を取り出す。</p>
+<div class="pair">
+<figure><div class="diagram"><svg xmlns="http://www.w3.org/2000/svg" width="692.4" height="394" viewBox="0 0 692.4 394" role="img" font-family="'Hiragino Sans','Noto Sans JP','Yu Gothic',Meiryo,sans-serif"><title>products から、category が「食品」か、price が 2000 以上か、name が「タオル」の行を取り出す。</title><rect width="692.4" height="394" fill="#ffffff"/><path d="M276.2,33 A70,9 0 0 0 416.2,33 V73 A70,9 0 0 1 276.2,73 Z" fill="#e2e8f0" stroke="#64748b" stroke-width="2"/><ellipse cx="346.2" cy="33" rx="70" ry="9" fill="#f8fafc" stroke="#64748b" stroke-width="2"/><text x="346.2" y="64" font-size="14" fill="#1f2937" text-anchor="middle" font-weight="bold">products</text><polyline points="346.2,82 346.2,103" fill="none" stroke="#64748b" stroke-width="2"/><polygon points="341.2,101 351.2,101 346.2,110" fill="#64748b"/><polyline points="346.2,110 346.2,124" fill="none" stroke="#64748b" stroke-width="2"/><polyline points="346.2,124 125.8,124 125.8,153" fill="none" stroke="#64748b" stroke-width="2"/><polygon points="120.8,151 130.8,151 125.8,160" fill="#64748b"/><rect x="24" y="160" width="203.6" height="40" rx="6" fill="#ffffff" stroke="#1f2937" stroke-width="2"/><polygon points="38,171 54,171 48,180 48,188 44,190 44,180" fill="#1f2937"/><text x="66" y="185" font-size="14" fill="#1f2937" text-anchor="start">category が「食品」</text><polyline points="125.8,200 125.8,216 346.2,216 346.2,237" fill="none" stroke="#64748b" stroke-width="2"/><polygon points="341.2,235 351.2,235 346.2,244" fill="#64748b"/><polyline points="346.2,124 356,124 356,153" fill="none" stroke="#64748b" stroke-width="2"/><polygon points="351,151 361,151 356,160" fill="#64748b"/><rect x="255.6" y="160" width="200.8" height="40" rx="6" fill="#ffffff" stroke="#1f2937" stroke-width="2"/><polygon points="269.6,171 285.6,171 279.6,180 279.6,188 275.6,190 275.6,180" fill="#1f2937"/><text x="297.6" y="185" font-size="14" fill="#1f2937" text-anchor="start">price が 2000 以上</text><polyline points="356,200 356,216 346.2,216 346.2,237" fill="none" stroke="#64748b" stroke-width="2"/><polygon points="341.2,235 351.2,235 346.2,244" fill="#64748b"/><polyline points="346.2,124 576.4,124 576.4,153" fill="none" stroke="#64748b" stroke-width="2"/><polygon points="571.4,151 581.4,151 576.4,160" fill="#64748b"/><rect x="484.4" y="160" width="184" height="40" rx="6" fill="#ffffff" stroke="#1f2937" stroke-width="2"/><polygon points="498.4,171 514.4,171 508.4,180 508.4,188 504.4,190 504.4,180" fill="#1f2937"/><text x="526.4" y="185" font-size="14" fill="#1f2937" text-anchor="start">name が「タオル」</text><polyline points="576.4,200 576.4,216 346.2,216 346.2,237" fill="none" stroke="#64748b" stroke-width="2"/><polygon points="341.2,235 351.2,235 346.2,244" fill="#64748b"/><circle cx="334.2" cy="266" r="19" fill="#bbf7d0"/><circle cx="358.2" cy="266" r="19" fill="#bbf7d0"/><circle cx="334.2" cy="266" r="19" fill="none" stroke="#16a34a" stroke-width="2"/><circle cx="358.2" cy="266" r="19" fill="none" stroke="#16a34a" stroke-width="2"/><text x="389.2" y="271" font-size="14" fill="#1f2937" text-anchor="start">どれかを通れば残る</text><polyline points="346.2,288 346.2,309" fill="none" stroke="#64748b" stroke-width="2"/><polygon points="341.2,307 351.2,307 346.2,316" fill="#64748b"/><rect x="225" y="316" width="242.4" height="54" rx="16" fill="#bbf7d0" stroke="#16a34a" stroke-width="2"/><text x="346.2" y="339" font-size="14" fill="#1f2937" text-anchor="middle" font-weight="bold">結果</text><text x="346.2" y="358" font-size="12" fill="#6b7280" text-anchor="middle">列: id, name, category, price</text></svg></div></figure>
+<section class="sql">
+<h2>SQL</h2>
+<pre><code>SELECT id, name, category, price
+FROM products
+WHERE category = &#x27;食品&#x27;
+   OR price &gt;= 2000
+   OR name = &#x27;タオル&#x27;;</code></pre>
+<ul class="notes"><li>どれか 1 つでも当てはまれば残る。</li></ul>
+</section>
+</div>
+<nav class="pager"><a class="prev" href="01_single.html">← 型A: 1 つの WHERE 条件でしぼる</a><a class="next" href="03_union.html">型A UNION 型A（和集合） →</a></nav>
+</main>
+</body>
+</html>
