@@ -8,6 +8,9 @@ docs/ は GitHub Pages でそのまま公開する前提の生成物。手で編
 パターンの SQL ファイルは、先頭の「-- 」で始まる行を見出しと説明として読む。
 1 行目が見出し、残りが説明。それより後ろが SQL の本文として図の下に載る。
 
+explorations/<名前>/page.html（描き方の候補を手で組んだ見本）は、docs/explorations/<名前>/ に
+そのまま写し、トップページの「アイデアの見本」から辿れるようにする。
+
 描き方は sqlviz.renderers.RENDERERS の順に、パターンごとのページへ横に並べる。
 同じ SQL を描き方どうしで見比べるためのカタログなので、描き方ごとにページを分けない。
 """
@@ -15,9 +18,10 @@ docs/ は GitHub Pages でそのまま公開する前提の生成物。手で編
 from __future__ import annotations
 
 import argparse
+import re
 import shutil
 from dataclasses import dataclass
-from html import escape
+from html import escape, unescape
 from pathlib import Path
 
 from sqlviz import (
@@ -32,6 +36,7 @@ from sqlviz import (
 ROOT = Path(__file__).resolve().parent.parent
 PATTERNS = ROOT / "patterns"
 DOCS = ROOT / "docs"
+EXPLORATIONS = ROOT / "explorations"
 STYLE = Path(__file__).resolve().parent / "style.css"
 
 SITE_TITLE = "SQL の図カタログ"
@@ -139,7 +144,14 @@ def legend_html(renderer: Renderer) -> str:
 </section>"""
 
 
-def index_html(patterns: list[Pattern]) -> str:
+def page_title(html: str) -> str:
+    """HTML の <title> の中身を返す。無ければ空文字。"""
+    m = re.search(r"<title>(.*?)</title>", html, re.S)
+    return unescape(m.group(1).strip()) if m else ""
+
+
+def index_html(patterns: list[Pattern], explorations: list[tuple[str, str]]) -> str:
+    """explorations は (フォルダ名, ページの見出し) の並び。"""
     legends = "\n".join(legend_html(r) for r in RENDERERS)
     cards = "\n".join(
         f"""<li class="card"><a href="patterns/{p.slug}.html">
@@ -162,6 +174,19 @@ def index_html(patterns: list[Pattern]) -> str:
 <ol class="cards">
 {cards}
 </ol>
+</section>"""
+    if explorations:
+        items = "\n".join(
+            f'<li><a href="explorations/{escape(name)}/index.html">{escape(title or name)}</a></li>'
+            for name, title in explorations
+        )
+        body += f"""
+<section>
+<h2>アイデアの見本</h2>
+<p>描き方の候補を見比べるために、特定のクエリ向けに手で組んだページです。ここの図は SQL を解析して描いたものではありません。</p>
+<ul>
+{items}
+</ul>
 </section>"""
     return page(SITE_TITLE, body, depth=0)
 
@@ -202,22 +227,42 @@ def pattern_html(patterns: list[Pattern], i: int) -> str:
     return page(f"{p.title} | {SITE_TITLE}", body, depth=1)
 
 
-def build(patterns_dir: Path = PATTERNS, out: Path = DOCS) -> list[Path]:
-    """カタログを out に書き出し、書いたファイルを返す。out の中の古い生成物は消す。"""
+def find_explorations(root: Path) -> list[Path]:
+    """explorations/ の各フォルダにある page.html を、フォルダ名の順に返す。"""
+    return sorted(p for p in root.glob("*/page.html") if p.is_file())
+
+
+def build(
+    patterns_dir: Path = PATTERNS,
+    out: Path = DOCS,
+    explorations_dir: Path = EXPLORATIONS,
+) -> list[Path]:
+    """カタログを out に書き出し、書いたファイルを返す。out の中の古い生成物は消す。
+
+    explorations/<名前>/page.html は、そのまま out/explorations/<名前>/index.html に写す。
+    """
     patterns = [
         load_pattern(path, patterns_dir) for path in find_patterns(patterns_dir)
     ]
-    for sub in ("patterns", "assets"):
+    for sub in ("patterns", "assets", "explorations"):
         if (out / sub).exists():
             shutil.rmtree(out / sub)
+    explorations = {
+        src.parent.name: src.read_text(encoding="utf-8")
+        for src in find_explorations(explorations_dir)
+    }
     files: dict[Path, str] = {
-        out / "index.html": index_html(patterns),
+        out / "index.html": index_html(
+            patterns, [(name, page_title(h)) for name, h in explorations.items()]
+        ),
         out / "assets" / "style.css": STYLE.read_text(encoding="utf-8"),
         # GitHub Pages の Jekyll 処理を通さず、そのまま配信させる。
         out / ".nojekyll": "",
     }
     for i, p in enumerate(patterns):
         files[out / "patterns" / f"{p.slug}.html"] = pattern_html(patterns, i)
+    for name, html in explorations.items():
+        files[out / "explorations" / name / "index.html"] = html
     for path, text in files.items():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8", newline="\n")

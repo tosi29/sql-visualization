@@ -1,0 +1,172 @@
+<title>SQL可視化 10案の見本</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: 検証する人が見比べるための比較シート
+   IDEA 新聞のグラフィック面の小さな多重図。同じ2つのクエリを10通りに描き、上の切替で全部入れ替わる
+   PICTURE 10枚の図そのもの。塗り（黄）が「結果に入る」、灰が「落ちる」
+   COLOUR white / ink #111 / concrete #d8d8d4 / safety yellow #ffe600 / warn red; night #1a1a19
+   TYPE Hanken Grotesk（数字）+ Noto Sans JP
+   LAYOUT 上: 題・説明・クエリ切替とSQL。下: 2列のカード、700px以下で1列 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a19);--card:light-dark(#ffffff,#222220);--ink:light-dark(#111111,#ededea);--mut:light-dark(#5c5c58,#a8a8a2);--line:light-dark(#cfcfca,#44443f);--drop:light-dark(#d8d8d4,#3e3e3a);--keep:#ffe600;--kink:#111111;--warn:light-dark(#c4161c,#ff7a6e);--code:light-dark(#f3f3f0,#2a2a27)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans JP","Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.top{padding-block:clamp(24px,4vw,48px) 12px}
+h1{font:700 clamp(30px,4.2vw,46px)/1.1 "Noto Sans JP",sans-serif;letter-spacing:-.02em;margin:0 0 12px}
+.lede{max-width:62ch;margin:0 0 8px;font-size:17px}
+.note{max-width:72ch;margin:0;color:var(--mut);font-size:14px}
+.key{display:flex;gap:16px;flex-wrap:wrap;margin-top:14px;font-size:14px}
+.key span{display:inline-flex;align-items:center;gap:6px}
+.key i{width:18px;height:12px;display:inline-block;border:1px solid var(--ink)}
+.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding-block:10px}
+body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:6}
+.seg{display:flex;gap:0;border:1.5px solid var(--ink);border-radius:8px;overflow:hidden;width:max-content;max-width:100%}
+.seg button{font:500 15px/1.3 "Noto Sans JP",sans-serif;padding:10px 16px;min-height:44px;border:0;background:transparent;color:var(--ink);cursor:pointer}
+.seg button+button{border-left:1.5px solid var(--ink)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg button:focus-visible{outline:3px solid var(--keep);outline-offset:-3px}
+.sqls{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:10px}
+pre{margin:0;overflow-x:auto;background:var(--code);border-radius:6px;padding:10px 14px;font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+.sqlnote{font-size:14px;color:var(--mut);margin:6px 0 0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;padding-block:24px 56px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 18px 14px;display:flex;flex-direction:column}
+.card header{display:flex;align-items:baseline;gap:10px}
+.no{font:700 28px/1 "Hanken Grotesk",sans-serif;font-variant-numeric:tabular-nums}
+h2{font-size:21px;margin:0;line-height:1.3}
+.what{margin:4px 0 12px;color:var(--mut);font-size:14px}
+.fig{flex:1;display:flex;flex-direction:column;justify-content:center}
+.fig svg{width:100%;height:auto;display:block;font-family:"Noto Sans JP",sans-serif;font-size:14px}
+dl{margin:14px 0 0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 12px;font-size:14px;border-top:1px solid var(--line);padding-top:10px}
+dt{font-weight:700}
+dd{margin:0}
+.wcap{margin:8px 0 0;color:var(--warn);font-size:14px}
+:root:not([data-q=b]) .qb,:root[data-q=b] .qa{display:none}
+/* svg */
+svg text{fill:var(--ink)}
+svg .b{font-weight:700}
+svg .n{font-family:"Hanken Grotesk",sans-serif;font-weight:700;font-variant-numeric:tabular-nums}
+svg .m{fill:var(--mut);font-size:13px}
+svg .w{fill:var(--warn);font-size:13px}
+svg .ko{fill:var(--kink)}
+svg .kp{fill:var(--keep)}
+svg .dr{fill:var(--drop)}
+svg .tr{fill:var(--drop);opacity:.45}
+svg .ol{fill:none;stroke:var(--ink);stroke-width:1.6}
+svg .wi{fill:none;stroke:var(--ink);stroke-width:2}
+svg .sw{fill:var(--card);stroke:var(--ink);stroke-width:1.6}
+svg .swn{fill:var(--card);stroke:var(--ink);stroke-width:1.6;stroke-dasharray:5 3}
+svg .term{fill:var(--ink)}
+svg .lo{stroke:var(--ink);stroke-width:1.6}
+svg .lx{stroke:var(--kink);stroke-width:1.6}
+svg .cut{stroke:var(--ink);stroke-width:2;stroke-dasharray:4 3}
+svg .ax{stroke:var(--line);stroke-width:1.5}
+svg .wl{stroke:var(--warn);stroke-width:1.2;fill:none}
+/* tables */
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+.heat th{font-weight:500;color:var(--mut);font-size:13px;padding:4px 3px;text-align:center;white-space:nowrap}
+.heat tbody th{text-align:left;color:var(--ink);font-weight:700}
+.heat td{text-align:center;padding:7px 3px;font:500 13px/1.2 "Hanken Grotesk","Noto Sans JP",sans-serif;font-variant-numeric:tabular-nums;border:2px solid var(--card);white-space:nowrap}
+.hd{background:color-mix(in srgb,var(--mut) calc(var(--a)*100%),transparent)}
+.hk{background:var(--keep);color:var(--kink);font-weight:700!important;outline:1.5px solid var(--kink);outline-offset:-2px}
+.samp td{padding:4px 6px;border-bottom:1px solid var(--line)}
+.samp td:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.grp td{padding-top:10px;font-weight:500;border-bottom:0}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 7px;border-radius:3px;margin-right:6px}
+.gk .tag{background:var(--keep);color:var(--kink)}
+.gd .tag{background:var(--drop);color:var(--ink)}
+tr.gk:not(.grp) td:first-child{box-shadow:inset 4px 0 var(--keep)}
+tr.gd:not(.grp){color:var(--mut)}
+.num{font-family:"Hanken Grotesk",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.nul{color:var(--warn);font-weight:700;font-size:12px}
+.ct th{font-weight:500;color:var(--mut);font-size:13px;padding:4px 6px;text-align:center;border-bottom:1.5px solid var(--ink);white-space:nowrap}
+.ct td{padding:5px 6px;border-bottom:1px solid var(--line)}
+.ct td.c{text-align:center}
+.ct td.num{text-align:right}
+.ct tr.rk td{background:color-mix(in srgb,var(--keep) 70%,transparent);color:var(--kink)}
+.ct tr.rk .nul{color:#b00}
+.ct tr.rd td{color:var(--mut)}
+.y{font-weight:700}
+.wn{display:block;color:var(--warn);font-size:12px}
+.ct tr.rk .wn{color:#b00}
+.jp{border-left:4px solid var(--keep);padding:4px 0 4px 14px;font-size:17px;line-height:1.8}
+.jp p{margin:0}
+.jp ul{margin:6px 0 0;padding-left:1.2em}
+.jp mark{background:var(--keep);color:var(--kink);padding:0 2px}
+.jp strong{background:var(--keep);color:var(--kink);padding:0 2px}
+.jn{display:inline-block;margin-left:6px;font:700 14px/1.2 "Hanken Grotesk",sans-serif;color:var(--mut);font-variant-numeric:tabular-nums}
+.jw{color:var(--warn);font-size:15px;margin-top:8px!important}
+.panel{width:100%;max-width:330px;margin:0 auto;border:1px solid var(--line);border-radius:10px;padding:12px;font-size:14px;background:var(--bg)}
+.ph{font-weight:700;margin-bottom:8px}
+.pg{border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+.pgh{font-size:12px;font-weight:700;color:var(--mut)}
+.fl{font-size:12px;color:var(--mut);margin-top:6px}
+.fr{display:flex;align-items:center;gap:8px;padding:3px 0}
+.fr .box{width:16px;height:16px;border:1.5px solid var(--mut);border-radius:3px;flex:none}
+.fr.on .box{background:var(--ink);border-color:var(--ink);box-shadow:inset 0 0 0 3px var(--bg)}
+.fn{margin-left:auto;color:var(--mut);font:500 13px "Hanken Grotesk",sans-serif}
+.rng{display:flex;gap:6px;align-items:center;padding:3px 0}
+.rng span{border:1px solid var(--line);border-radius:4px;padding:2px 8px;color:var(--mut)}
+.rng span.set{color:var(--ink);border-color:var(--ink);font-weight:700}
+.or{text-align:center;font-weight:700;margin:6px 0;color:var(--warn)}
+.pbtn{margin-top:10px;background:var(--keep);color:var(--kink);text-align:center;font-weight:700;border-radius:6px;padding:9px}
+.nm{display:grid;gap:14px}
+.nml{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;font-size:14px}
+.nml code{font:13px ui-monospace,Menlo,monospace;color:var(--mut);overflow-wrap:anywhere}
+.nmb{display:flex;align-items:center;gap:8px;margin-top:4px}
+.nmb span{height:22px;display:block}
+.nmb span.kp{background:var(--keep);outline:1.5px solid var(--kink);outline-offset:-1.5px}
+.nmb span.dr{background:var(--drop)}
+.nmb em{font:700 15px "Hanken Grotesk",sans-serif;font-style:normal;white-space:nowrap;font-variant-numeric:tabular-nums}
+.nmn{font-size:13px;color:var(--warn);margin-top:2px}
+.pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.pill{font-size:13px;padding:3px 9px;border-radius:999px}
+.pk{background:var(--keep);color:var(--kink)}
+.pd{background:var(--drop);color:var(--ink)}
+@media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}.card{padding:14px 12px 12px}}
+@media(max-width:600px){.heat td{font-size:12px;padding:6px 1px}.heat th{font-size:12px}.seg button{padding:8px 10px;font-size:14px}}
+</style>
+
+<div class="band top"><div class="wrap">
+<h1>SQL可視化 10案の見本</h1>
+<p class="lede">同じ2つのクエリを、10通りの方法で描いた。下の切り替えで、全部の図が同時に入れ替わる。</p>
+<p class="note">件数は、DuckDB で作った {{TOTAL}} 行の架空の商品表で実際に数えた値（実データではない）。リポジトリの schema.sql は値段を NOT NULL にしているが、NULL の扱いを見るため値段の約 0.3% を空にしてある。</p>
+<div class="key"><span><i style="background:var(--keep)"></i>結果に入る</span><span><i style="background:var(--drop)"></i>結果に入らない</span><span style="color:var(--warn)">赤字: 見落としやすい点</span></div>
+</div></div>
+
+<div class="band bar"><div class="wrap">
+<div class="seg" role="group" aria-label="クエリ">
+<button id="qa" type="button" aria-pressed="true" data-q="a">A 括弧なしの AND・OR</button>
+<button id="qb" type="button" aria-pressed="false" data-q="b">B EXCEPT</button>
+</div>
+<div class="sqls">
+<div class="qa"><pre>{{SQL_A}}</pre><p class="sqlnote">patterns/04。AND が先に結びつくので、値段の条件は雑貨にだけかかる。結果 {{Q1}} 件。</p></div>
+<div class="qb"><pre>{{SQL_B}}</pre><p class="sqlnote">patterns/07。文具から 1000 円以上を除く。上下を入れ替えると意味が変わる。結果 {{Q2}} 件。</p></div>
+</div>
+</div></div>
+
+<div class="band"><div class="wrap grid">
+{{CARDS}}
+</div></div>
+
+<script>
+{
+  const root = document.documentElement;
+  const btns = [...document.querySelectorAll('.seg button')];
+  const set = (q) => {
+    root.dataset.q = q;
+    btns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.q === q)));
+  };
+  btns.forEach((b) => b.addEventListener('click', () => {
+    set(b.dataset.q);
+    history.replaceState(null, '', '#' + b.dataset.q);
+  }));
+  const fromHash = () => set(location.hash === '#b' ? 'b' : 'a');
+  window.addEventListener('hashchange', fromHash);
+  fromHash();
+}
+</script>

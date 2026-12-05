@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SQL可視化 10案の見本</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: 検証する人が見比べるための比較シート
+   IDEA 新聞のグラフィック面の小さな多重図。同じ2つのクエリを10通りに描き、上の切替で全部入れ替わる
+   PICTURE 10枚の図そのもの。塗り（黄）が「結果に入る」、灰が「落ちる」
+   COLOUR white / ink #111 / concrete #d8d8d4 / safety yellow #ffe600 / warn red; night #1a1a19
+   TYPE Hanken Grotesk（数字）+ Noto Sans JP
+   LAYOUT 上: 題・説明・クエリ切替とSQL。下: 2列のカード、700px以下で1列 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a19);--card:light-dark(#ffffff,#222220);--ink:light-dark(#111111,#ededea);--mut:light-dark(#5c5c58,#a8a8a2);--line:light-dark(#cfcfca,#44443f);--drop:light-dark(#d8d8d4,#3e3e3a);--keep:#ffe600;--kink:#111111;--warn:light-dark(#c4161c,#ff7a6e);--code:light-dark(#f3f3f0,#2a2a27)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans JP","Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.top{padding-block:clamp(24px,4vw,48px) 12px}
+h1{font:700 clamp(30px,4.2vw,46px)/1.1 "Noto Sans JP",sans-serif;letter-spacing:-.02em;margin:0 0 12px}
+.lede{max-width:62ch;margin:0 0 8px;font-size:17px}
+.note{max-width:72ch;margin:0;color:var(--mut);font-size:14px}
+.key{display:flex;gap:16px;flex-wrap:wrap;margin-top:14px;font-size:14px}
+.key span{display:inline-flex;align-items:center;gap:6px}
+.key i{width:18px;height:12px;display:inline-block;border:1px solid var(--ink)}
+.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding-block:10px}
+body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:6}
+.seg{display:flex;gap:0;border:1.5px solid var(--ink);border-radius:8px;overflow:hidden;width:max-content;max-width:100%}
+.seg button{font:500 15px/1.3 "Noto Sans JP",sans-serif;padding:10px 16px;min-height:44px;border:0;background:transparent;color:var(--ink);cursor:pointer}
+.seg button+button{border-left:1.5px solid var(--ink)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg button:focus-visible{outline:3px solid var(--keep);outline-offset:-3px}
+.sqls{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:10px}
+pre{margin:0;overflow-x:auto;background:var(--code);border-radius:6px;padding:10px 14px;font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+.sqlnote{font-size:14px;color:var(--mut);margin:6px 0 0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;padding-block:24px 56px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 18px 14px;display:flex;flex-direction:column}
+.card header{display:flex;align-items:baseline;gap:10px}
+.no{font:700 28px/1 "Hanken Grotesk",sans-serif;font-variant-numeric:tabular-nums}
+h2{font-size:21px;margin:0;line-height:1.3}
+.what{margin:4px 0 12px;color:var(--mut);font-size:14px}
+.fig{flex:1;display:flex;flex-direction:column;justify-content:center}
+.fig svg{width:100%;height:auto;display:block;font-family:"Noto Sans JP",sans-serif;font-size:14px}
+dl{margin:14px 0 0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 12px;font-size:14px;border-top:1px solid var(--line);padding-top:10px}
+dt{font-weight:700}
+dd{margin:0}
+.wcap{margin:8px 0 0;color:var(--warn);font-size:14px}
+:root:not([data-q=b]) .qb,:root[data-q=b] .qa{display:none}
+/* svg */
+svg text{fill:var(--ink)}
+svg .b{font-weight:700}
+svg .n{font-family:"Hanken Grotesk",sans-serif;font-weight:700;font-variant-numeric:tabular-nums}
+svg .m{fill:var(--mut);font-size:13px}
+svg .w{fill:var(--warn);font-size:13px}
+svg .ko{fill:var(--kink)}
+svg .kp{fill:var(--keep)}
+svg .dr{fill:var(--drop)}
+svg .tr{fill:var(--drop);opacity:.45}
+svg .ol{fill:none;stroke:var(--ink);stroke-width:1.6}
+svg .wi{fill:none;stroke:var(--ink);stroke-width:2}
+svg .sw{fill:var(--card);stroke:var(--ink);stroke-width:1.6}
+svg .swn{fill:var(--card);stroke:var(--ink);stroke-width:1.6;stroke-dasharray:5 3}
+svg .term{fill:var(--ink)}
+svg .lo{stroke:var(--ink);stroke-width:1.6}
+svg .lx{stroke:var(--kink);stroke-width:1.6}
+svg .cut{stroke:var(--ink);stroke-width:2;stroke-dasharray:4 3}
+svg .ax{stroke:var(--line);stroke-width:1.5}
+svg .wl{stroke:var(--warn);stroke-width:1.2;fill:none}
+/* tables */
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+.heat th{font-weight:500;color:var(--mut);font-size:13px;padding:4px 3px;text-align:center;white-space:nowrap}
+.heat tbody th{text-align:left;color:var(--ink);font-weight:700}
+.heat td{text-align:center;padding:7px 3px;font:500 13px/1.2 "Hanken Grotesk","Noto Sans JP",sans-serif;font-variant-numeric:tabular-nums;border:2px solid var(--card);white-space:nowrap}
+.hd{background:color-mix(in srgb,var(--mut) calc(var(--a)*100%),transparent)}
+.hk{background:var(--keep);color:var(--kink);font-weight:700!important;outline:1.5px solid var(--kink);outline-offset:-2px}
+.samp td{padding:4px 6px;border-bottom:1px solid var(--line)}
+.samp td:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.grp td{padding-top:10px;font-weight:500;border-bottom:0}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 7px;border-radius:3px;margin-right:6px}
+.gk .tag{background:var(--keep);color:var(--kink)}
+.gd .tag{background:var(--drop);color:var(--ink)}
+tr.gk:not(.grp) td:first-child{box-shadow:inset 4px 0 var(--keep)}
+tr.gd:not(.grp){color:var(--mut)}
+.num{font-family:"Hanken Grotesk",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.nul{color:var(--warn);font-weight:700;font-size:12px}
+.ct th{font-weight:500;color:var(--mut);font-size:13px;padding:4px 6px;text-align:center;border-bottom:1.5px solid var(--ink);white-space:nowrap}
+.ct td{padding:5px 6px;border-bottom:1px solid var(--line)}
+.ct td.c{text-align:center}
+.ct td.num{text-align:right}
+.ct tr.rk td{background:color-mix(in srgb,var(--keep) 70%,transparent);color:var(--kink)}
+.ct tr.rk .nul{color:#b00}
+.ct tr.rd td{color:var(--mut)}
+.y{font-weight:700}
+.wn{display:block;color:var(--warn);font-size:12px}
+.ct tr.rk .wn{color:#b00}
+.jp{border-left:4px solid var(--keep);padding:4px 0 4px 14px;font-size:17px;line-height:1.8}
+.jp p{margin:0}
+.jp ul{margin:6px 0 0;padding-left:1.2em}
+.jp mark{background:var(--keep);color:var(--kink);padding:0 2px}
+.jp strong{background:var(--keep);color:var(--kink);padding:0 2px}
+.jn{display:inline-block;margin-left:6px;font:700 14px/1.2 "Hanken Grotesk",sans-serif;color:var(--mut);font-variant-numeric:tabular-nums}
+.jw{color:var(--warn);font-size:15px;margin-top:8px!important}
+.panel{width:100%;max-width:330px;margin:0 auto;border:1px solid var(--line);border-radius:10px;padding:12px;font-size:14px;background:var(--bg)}
+.ph{font-weight:700;margin-bottom:8px}
+.pg{border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+.pgh{font-size:12px;font-weight:700;color:var(--mut)}
+.fl{font-size:12px;color:var(--mut);margin-top:6px}
+.fr{display:flex;align-items:center;gap:8px;padding:3px 0}
+.fr .box{width:16px;height:16px;border:1.5px solid var(--mut);border-radius:3px;flex:none}
+.fr.on .box{background:var(--ink);border-color:var(--ink);box-shadow:inset 0 0 0 3px var(--bg)}
+.fn{margin-left:auto;color:var(--mut);font:500 13px "Hanken Grotesk",sans-serif}
+.rng{display:flex;gap:6px;align-items:center;padding:3px 0}
+.rng span{border:1px solid var(--line);border-radius:4px;padding:2px 8px;color:var(--mut)}
+.rng span.set{color:var(--ink);border-color:var(--ink);font-weight:700}
+.or{text-align:center;font-weight:700;margin:6px 0;color:var(--warn)}
+.pbtn{margin-top:10px;background:var(--keep);color:var(--kink);text-align:center;font-weight:700;border-radius:6px;padding:9px}
+.nm{display:grid;gap:14px}
+.nml{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;font-size:14px}
+.nml code{font:13px ui-monospace,Menlo,monospace;color:var(--mut);overflow-wrap:anywhere}
+.nmb{display:flex;align-items:center;gap:8px;margin-top:4px}
+.nmb span{height:22px;display:block}
+.nmb span.kp{background:var(--keep);outline:1.5px solid var(--kink);outline-offset:-1.5px}
+.nmb span.dr{background:var(--drop)}
+.nmb em{font:700 15px "Hanken Grotesk",sans-serif;font-style:normal;white-space:nowrap;font-variant-numeric:tabular-nums}
+.nmn{font-size:13px;color:var(--warn);margin-top:2px}
+.pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.pill{font-size:13px;padding:3px 9px;border-radius:999px}
+.pk{background:var(--keep);color:var(--kink)}
+.pd{background:var(--drop);color:var(--ink)}
+@media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}.card{padding:14px 12px 12px}}
+@media(max-width:600px){.heat td{font-size:12px;padding:6px 1px}.heat th{font-size:12px}.seg button{padding:8px 10px;font-size:14px}}
+</style>
+</head>
+<body>
+
+<div class="band top"><div class="wrap">
+<h1>SQL可視化 10案の見本</h1>
+<p class="lede">同じ2つのクエリを、10通りの方法で描いた。下の切り替えで、全部の図が同時に入れ替わる。</p>
+<p class="note">件数は、DuckDB で作った 2,000,000 行の架空の商品表で実際に数えた値（実データではない）。リポジトリの schema.sql は値段を NOT NULL にしているが、NULL の扱いを見るため値段の約 0.3% を空にしてある。</p>
+<div class="key"><span><i style="background:var(--keep)"></i>結果に入る</span><span><i style="background:var(--drop)"></i>結果に入らない</span><span style="color:var(--warn)">赤字: 見落としやすい点</span></div>
+</div></div>
+
+<div class="band bar"><div class="wrap">
+<div class="seg" role="group" aria-label="クエリ">
+<button id="qa" type="button" aria-pressed="true" data-q="a">A 括弧なしの AND・OR</button>
+<button id="qb" type="button" aria-pressed="false" data-q="b">B EXCEPT</button>
+</div>
+<div class="sqls">
+<div class="qa"><pre>SELECT id, name, category, price
+FROM products
+WHERE category = &#x27;文具&#x27;
+   OR category = &#x27;雑貨&#x27;
+  AND price &gt;= 1000;</pre><p class="sqlnote">patterns/04。AND が先に結びつくので、値段の条件は雑貨にだけかかる。結果 652,504 件。</p></div>
+<div class="qb"><pre>SELECT id, name, category, price FROM products
+WHERE category = &#x27;文具&#x27;
+EXCEPT
+SELECT id, name, category, price FROM products
+WHERE price &gt;= 1000;</pre><p class="sqlnote">patterns/07。文具から 1000 円以上を除く。上下を入れ替えると意味が変わる。結果 247,968 件。</p></div>
+</div>
+</div></div>
+
+<div class="band"><div class="wrap grid">
+<article class="card" id="c1"><header><span class="no">1</span><h2>ベン図</h2></header><p class="what">条件を円で描き、各領域に件数を書く。塗った所が結果。</p><div class="fig qa"><svg viewBox="0 0 440 270" role="img" aria-label="ベン図。文具の円全体と、雑貨と1000円以上の重なりが塗られている" xmlns="http://www.w3.org/2000/svg"><defs><clipPath id="vaC2"><circle cx="315" cy="105" r="82"/></clipPath></defs><ellipse cx="220" cy="200" rx="210" ry="62" class="dr"/><circle cx="125" cy="105" r="82" class="kp"/><ellipse cx="220" cy="200" rx="210" ry="62" class="kp" clip-path="url(#vaC2)"/><circle cx="125" cy="105" r="82" class="ol"/><circle cx="315" cy="105" r="82" class="ol"/><ellipse cx="220" cy="200" rx="210" ry="62" class="ol"/><text x="125" y="62" text-anchor="middle" class="ko b">文具</text><text x="125" y="102" text-anchor="middle" class="ko n">247,968</text><text x="125" y="172" text-anchor="middle" class="ko n">112,434</text><text x="315" y="62" text-anchor="middle" class="b">雑貨</text><text x="315" y="102" text-anchor="middle" class="n">147,814</text><text x="315" y="172" text-anchor="middle" class="ko n">292,102</text><text x="220" y="226" text-anchor="middle" class="b">値段 ≥ 1000</text><text x="220" y="248" text-anchor="middle" class="n">755,133</text><text x="436" y="16" text-anchor="end" class="m">どれでもない 444,549</text></svg></div><div class="fig qb"><svg viewBox="0 0 440 266" role="img" aria-label="ベン図。文具の円から、1000円以上との重なりを除いた部分が塗られている" xmlns="http://www.w3.org/2000/svg"><defs><clipPath id="vbC1"><circle cx="160" cy="135" r="95"/></clipPath></defs><circle cx="160" cy="135" r="95" class="kp"/><circle cx="290" cy="135" r="95" class="dr" clip-path="url(#vbC1)"/><circle cx="160" cy="135" r="95" class="ol"/><circle cx="290" cy="135" r="95" class="ol"/><text x="150" y="24" text-anchor="middle" class="b">上: 文具</text><text x="300" y="24" text-anchor="middle" class="b">下: 値段 ≥ 1000</text><text x="118" y="130" text-anchor="middle" class="ko n">247,968</text><text x="118" y="152" text-anchor="middle" class="ko">残る</text><text x="225" y="130" text-anchor="middle" class="n">112,434</text><text x="225" y="152" text-anchor="middle">除く</text><text x="335" y="130" text-anchor="middle" class="n">1,047,235</text><text x="436" y="258" text-anchor="end" class="m">どちらでもない 592,363</text></svg></div><p class="wcap qa">値段 NULL の行は円の内にも外にも置けない（文具 1,028件・雑貨 1,388件）</p><p class="wcap qb">値段 NULL の文具 1,028件は「残る」247,968件の中に入っているが、図からは読めない</p><dl><dt>見つけやすい</dt><dd>EXCEPT の向き（どちらの円から削るか）と、括弧の有無で塗りの形が変わること。</dd><dt>苦手</dt><dd>条件が4つを超えると描けない。NULL は図の外に注記するしかない。</dd></dl></article><article class="card" id="c2"><header><span class="no">2</span><h2>2次元マップ</h2></header><p class="what">カテゴリ × 価格帯の件数。黄色のマスが結果に入る。</p><div class="fig qa"><div class="scroll"><table class="heat"><thead><tr><th></th><th>〜499</th><th>500〜</th><th>1000〜</th><th>2000〜</th><th>5000〜</th><th>NULL</th></tr></thead><tbody><tr><th>文具</th><td class="hk" style="--a:0.57">12.8万</td><td class="hk" style="--a:0.55">11.9万</td><td class="hk" style="--a:0.46">8.2万</td><td class="hk" style="--a:0.29">3.0万</td><td class="hk" style="--a:0.11">1,236</td><td class="hk" style="--a:0.11">1,028</td></tr><tr><th>雑貨</th><td class="hd" style="--a:0.32">3.7万</td><td class="hd" style="--a:0.53">10.9万</td><td class="hk" style="--a:0.63">15.3万</td><td class="hk" style="--a:0.55">11.7万</td><td class="hk" style="--a:0.25">2.2万</td><td class="hd" style="--a:0.11">1,388</td></tr><tr><th>食品</th><td class="hd" style="--a:0.45">8.0万</td><td class="hd" style="--a:0.58">12.9万</td><td class="hd" style="--a:0.56">12.3万</td><td class="hd" style="--a:0.40">6.1万</td><td class="hd" style="--a:0.16">5,687</td><td class="hd" style="--a:0.11">1,156</td></tr><tr><th>日用品</th><td class="hd" style="--a:0.47">8.8万</td><td class="hd" style="--a:0.51">10.1万</td><td class="hd" style="--a:0.45">7.8万</td><td class="hd" style="--a:0.29">3.1万</td><td class="hd" style="--a:0.12">1,891</td><td class="hd" style="--a:0.11">913</td></tr><tr><th>家電</th><td class="hd" style="--a:0.09">163</td><td class="hd" style="--a:0.19">9,867</td><td class="hd" style="--a:0.26">2.3万</td><td class="hd" style="--a:0.40">6.2万</td><td class="hd" style="--a:0.51">10.3万</td><td class="hd" style="--a:0.10">549</td></tr><tr><th>衣料</th><td class="hd" style="--a:0.13">3,159</td><td class="hd" style="--a:0.29">3.1万</td><td class="hd" style="--a:0.44">7.5万</td><td class="hd" style="--a:0.56">12.2万</td><td class="hd" style="--a:0.42">6.9万</td><td class="hd" style="--a:0.11">887</td></tr></tbody></table></div></div><div class="fig qb"><div class="scroll"><table class="heat"><thead><tr><th></th><th>〜499</th><th>500〜</th><th>1000〜</th><th>2000〜</th><th>5000〜</th><th>NULL</th></tr></thead><tbody><tr><th>文具</th><td class="hk" style="--a:0.57">12.8万</td><td class="hk" style="--a:0.55">11.9万</td><td class="hd" style="--a:0.46">8.2万</td><td class="hd" style="--a:0.29">3.0万</td><td class="hd" style="--a:0.11">1,236</td><td class="hk" style="--a:0.11">1,028</td></tr><tr><th>雑貨</th><td class="hd" style="--a:0.32">3.7万</td><td class="hd" style="--a:0.53">10.9万</td><td class="hd" style="--a:0.63">15.3万</td><td class="hd" style="--a:0.55">11.7万</td><td class="hd" style="--a:0.25">2.2万</td><td class="hd" style="--a:0.11">1,388</td></tr><tr><th>食品</th><td class="hd" style="--a:0.45">8.0万</td><td class="hd" style="--a:0.58">12.9万</td><td class="hd" style="--a:0.56">12.3万</td><td class="hd" style="--a:0.40">6.1万</td><td class="hd" style="--a:0.16">5,687</td><td class="hd" style="--a:0.11">1,156</td></tr><tr><th>日用品</th><td class="hd" style="--a:0.47">8.8万</td><td class="hd" style="--a:0.51">10.1万</td><td class="hd" style="--a:0.45">7.8万</td><td class="hd" style="--a:0.29">3.1万</td><td class="hd" style="--a:0.12">1,891</td><td class="hd" style="--a:0.11">913</td></tr><tr><th>家電</th><td class="hd" style="--a:0.09">163</td><td class="hd" style="--a:0.19">9,867</td><td class="hd" style="--a:0.26">2.3万</td><td class="hd" style="--a:0.40">6.2万</td><td class="hd" style="--a:0.51">10.3万</td><td class="hd" style="--a:0.10">549</td></tr><tr><th>衣料</th><td class="hd" style="--a:0.13">3,159</td><td class="hd" style="--a:0.29">3.1万</td><td class="hd" style="--a:0.44">7.5万</td><td class="hd" style="--a:0.56">12.2万</td><td class="hd" style="--a:0.42">6.9万</td><td class="hd" style="--a:0.11">887</td></tr></tbody></table></div></div><dl><dt>見つけやすい</dt><dd>「文具の行が端から端まで黄色」という形で、値段の条件が文具にかかっていないと分かる。</dd><dt>苦手</dt><dd>軸は2つまで。条件の境目（1000円）が価格帯の区切りとずれると、マスを半分だけ塗ることになる。</dd></dl></article><article class="card" id="c3"><header><span class="no">3</span><h2>見本の行</h2></header><p class="what">領域ごとの件数と、各領域から抜き出した実際の行。</p><div class="fig qa"><div class="scroll"><table class="samp"><tbody><tr class="grp gk"><td colspan="3"><span class="tag">残る</span>文具・1000円以上 <b class="num">112,434件</b></td></tr><tr class="gk"><td>付箋 2638</td><td>文具</td><td>1,060</td></tr><tr class="grp gk"><td colspan="3"><span class="tag">残る</span>文具・1000円未満 <b class="num">246,940件</b></td></tr><tr class="gk"><td>ノート 2704</td><td>文具</td><td>820</td></tr><tr class="grp gk"><td colspan="3"><span class="tag">残る</span>文具・値段 NULL <b class="num">1,028件</b></td></tr><tr class="gk"><td>付箋 9903</td><td>文具</td><td class="nul">NULL</td></tr><tr class="grp gk"><td colspan="3"><span class="tag">残る</span>雑貨・1000円以上 <b class="num">292,102件</b></td></tr><tr class="gk"><td>トートバッグ 5134</td><td>雑貨</td><td>1,040</td></tr><tr class="grp gd"><td colspan="3"><span class="tag">落ちる</span>雑貨・1000円未満 <b class="num">146,426件</b></td></tr><tr class="gd"><td>花瓶 6501</td><td>雑貨</td><td>500</td></tr><tr class="grp gd"><td colspan="3"><span class="tag">落ちる</span>その他・1000円以上 <b class="num">755,133件</b></td></tr><tr class="gd"><td>洗剤 5592</td><td>日用品</td><td>1,070</td></tr></tbody></table></div></div><div class="fig qb"><div class="scroll"><table class="samp"><tbody><tr class="grp gk"><td colspan="3"><span class="tag">残る</span>文具・1000円未満 <b class="num">246,940件</b></td></tr><tr class="gk"><td>ノート 2704</td><td>文具</td><td>820</td></tr><tr class="gk"><td>万年筆 9715</td><td>文具</td><td>430</td></tr><tr class="grp gk"><td colspan="3"><span class="tag">残る</span>文具・値段 NULL <b class="num">1,028件</b></td></tr><tr class="gk"><td>付箋 9903</td><td>文具</td><td class="nul">NULL</td></tr><tr class="grp gd"><td colspan="3"><span class="tag">落ちる</span>文具・1000円以上（下の集合で除く） <b class="num">112,434件</b></td></tr><tr class="gd"><td>付箋 2638</td><td>文具</td><td>1,060</td></tr><tr class="gd"><td>万年筆 7703</td><td>文具</td><td>1,030</td></tr><tr class="grp gd"><td colspan="3"><span class="tag">落ちる</span>文具以外 <b class="num">1,639,598件</b></td></tr><tr class="gd"><td>洗剤 5592</td><td>日用品</td><td>1,070</td></tr></tbody></table></div></div><dl><dt>見つけやすい</dt><dd>「この商品が入るのはおかしい」と、知っている品物の感覚で気づける。</dd><dt>苦手</dt><dd>ルールは読み手が推し量るしかない。見本の選び方しだいで誤りが隠れる。</dd></dl></article><article class="card" id="c4"><header><span class="no">4</span><h2>ファネル</h2></header><p class="what">条件ごとに残る件数を段で見せる。</p><div class="fig qa"><svg viewBox="0 0 440 256" role="img" aria-label="OR で2列に分かれたファネル" xmlns="http://www.w3.org/2000/svg"><rect x="20.0" y="8" width="400.0" height="28" class="dr"/><text x="220" y="27" text-anchor="middle" class="b">全件 2,000,000</text><rect x="74.0" y="82" width="72.1" height="28" class="dr"/><rect x="286.0" y="82" width="88.0" height="28" class="dr"/><polygon class="tr" points="20.0,36 220.0,36 146.0,82 74.0,82"/><polygon class="tr" points="220.0,36 420.0,36 374.0,82 286.0,82"/><text x="110" y="76" text-anchor="middle" class="b">文具</text><text x="330" y="76" text-anchor="middle" class="b">雑貨</text><text x="152.0402" y="101" text-anchor="start" class="n">360,402</text><text x="379.9916" y="101" text-anchor="start" class="n">439,916</text><rect x="74.0" y="150" width="72.1" height="28" class="kp"/><rect x="300.8" y="150" width="58.4" height="28" class="kp"/><polygon class="tr" points="74.0,110 146.0,110 146.0,150 74.0,150"/><polygon class="tr" points="286.0,110 374.0,110 359.2,150 300.8,150"/><text x="110" y="144" text-anchor="middle" class="m">値段は問わない</text><text x="330" y="144" text-anchor="middle" class="b">値段 ≥ 1000</text><text x="365.2102" y="169" text-anchor="start" class="n">292,102</text><rect x="154.7" y="222" width="130.5" height="28" class="kp"/><polygon class="tr" points="74.0,178 146.0,178 226.8,222 154.7,222"/><polygon class="tr" points="300.8,178 359.2,178 285.3,222 226.8,222"/><text x="220" y="241" text-anchor="middle" class="ko n">652,504</text><text x="293.2504" y="241" text-anchor="start" class="m">どちらか</text></svg></div><div class="fig qb"><svg viewBox="0 0 440 210" role="img" aria-label="1列のファネル。全件から文具、そこから1000円以上を除く" xmlns="http://www.w3.org/2000/svg"><rect x="20.0" y="8" width="400.0" height="28" class="dr"/><text x="220" y="27" text-anchor="middle" class="b">全件 2,000,000</text><rect x="184.0" y="86" width="72.1" height="28" class="dr"/><polygon class="tr" points="20.0,36 420.0,36 206.0,86 134.0,86"/><text x="264.0402" y="98" text-anchor="start" class="b">上: 文具</text><text x="264.0402" y="116" text-anchor="start" class="n">360,402</text><rect x="195.2" y="168" width="49.6" height="28" class="kp"/><polygon class="tr" points="184.0,114 256.0,114 194.8,168 145.2,168"/><text x="252.7968" y="180" text-anchor="start" class="n">247,968</text><text x="252.7968" y="198" text-anchor="start" class="m">残る</text><text x="173.9598" y="145" text-anchor="end" class="b">下: 1000円以上を除く</text><text x="173.9598" y="163" text-anchor="end" class="n">−112,434</text></svg></div><dl><dt>見つけやすい</dt><dd>どの条件で何件減ったか。AND を重ねるだけのクエリにはいちばん素直。</dd><dt>苦手</dt><dd>OR は列を分けるしかない。段の順番に意味があるように見えてしまう。</dd></dl></article><article class="card" id="c5"><header><span class="no">5</span><h2>電気回路</h2></header><p class="what">AND を直列、OR を並列のスイッチで描く。</p><div class="fig qa"><svg viewBox="0 0 460 196" role="img" aria-label="電気回路。文具のスイッチと、雑貨と1000円以上の直列が並列につながる" xmlns="http://www.w3.org/2000/svg"><polyline class="wi" points="26,100 55,100"/><polyline class="wi" points="55,50 55,150"/><polyline class="wi" points="55,50 95,50"/><polyline class="wi" points="225,50 380,50"/><polyline class="wi" points="55,150 72,150"/><polyline class="wi" points="192,150 210,150"/><polyline class="wi" points="325,150 380,150"/><polyline class="wi" points="380,50 380,150"/><polyline class="wi" points="380,100 400,100"/><circle cx="20" cy="100" r="6" class="term"/><text x="20" y="82" text-anchor="middle" class="m">全件</text><text x="20" y="126" text-anchor="middle" class="m">200万</text><rect x="95" y="35" width="130" height="30" rx="4" class="sw"/><text x="160.0" y="55" text-anchor="middle" class="b">category = 文具</text><rect x="72" y="135" width="120" height="30" rx="4" class="sw"/><text x="132.0" y="155" text-anchor="middle" class="b">category = 雑貨</text><rect x="210" y="135" width="115" height="30" rx="4" class="sw"/><text x="267.5" y="155" text-anchor="middle" class="b">price ≥ 1000</text><text x="302" y="42" text-anchor="middle" class="n">360,402</text><text x="352" y="142" text-anchor="middle" class="n" font-size="12">292,102</text><text x="210" y="100" text-anchor="middle" class="m">並列 = OR</text><text x="265" y="182" text-anchor="middle" class="m">直列 = AND</text><circle cx="415" cy="100" r="15" class="kp lo"/><path d="M408,93 L422,107 M422,93 L408,107" class="lx"/><text x="415" y="76" text-anchor="middle" class="m">結果</text><text x="415" y="136" text-anchor="middle" class="n">652,504</text></svg></div><div class="fig qb"><svg viewBox="0 0 460 162" role="img" aria-label="電気回路。文具のスイッチと、反転した1000円以上のスイッチの直列" xmlns="http://www.w3.org/2000/svg"><circle cx="20" cy="80" r="6" class="term"/><text x="20" y="62" text-anchor="middle" class="m">全件</text><text x="20" y="106" text-anchor="middle" class="m">200万</text><polyline class="wi" points="26,80 60,80"/><polyline class="wi" points="190,80 240,80"/><polyline class="wi" points="400,80 405,80"/><rect x="60" y="65" width="130" height="30" rx="4" class="sw"/><text x="125.0" y="85" text-anchor="middle" class="b">category = 文具</text><rect x="240" y="65" width="160" height="30" rx="4" class="swn"/><text x="320.0" y="85" text-anchor="middle" class="b">price ≥ 1000 ではない</text><text x="320" y="54" text-anchor="middle" class="m">反転スイッチ（EXCEPT）</text><text x="215" y="70" text-anchor="middle" class="n" font-size="12">360,402</text><circle cx="420" cy="80" r="15" class="kp lo"/><path d="M413,73 L427,87 M427,73 L413,87" class="lx"/><text x="420" y="56" text-anchor="middle" class="m">結果</text><text x="420" y="116" text-anchor="middle" class="n">247,968</text><text x="250" y="130" text-anchor="middle" class="w">price が NULL の 1,028件は向きが決まらない</text><text x="250" y="150" text-anchor="middle" class="w">EXCEPT は通し、AND NOT は止める</text><path d="M300,96 L280,116" class="wl"/></svg></div><dl><dt>見つけやすい</dt><dd>括弧の位置が配線の形になる。「文具は値段のスイッチを通らない」が見える。</dd><dt>苦手</dt><dd>EXCEPT と NULL は回路の比喩に乗らない。回路図に慣れない人には読みにくい。</dd></dl></article><article class="card" id="c6"><header><span class="no">6</span><h2>件数表</h2></header><p class="what">条件の ○ × NULL の組み合わせごとの件数。</p><div class="fig qa"><div class="scroll"><table class="ct"><thead><tr><th>文具</th><th>雑貨</th><th>price≥1000</th><th>件数</th><th>結果</th></tr></thead><tbody><tr class="rk"><td class=c><span class="y">○</span></td><td class=c><span class="x">×</span></td><td class=c><span class="y">○</span></td><td class="num">112,434</td><td>残る</td></tr><tr class="rk"><td class=c><span class="y">○</span></td><td class=c><span class="x">×</span></td><td class=c><span class="x">×</span></td><td class="num">246,940</td><td>残る</td></tr><tr class="rk"><td class=c><span class="y">○</span></td><td class=c><span class="x">×</span></td><td class=c><span class="nul">NULL</span></td><td class="num">1,028</td><td>残る</td></tr><tr class="rk"><td class=c><span class="x">×</span></td><td class=c><span class="y">○</span></td><td class=c><span class="y">○</span></td><td class="num">292,102</td><td>残る</td></tr><tr class="rd"><td class=c><span class="x">×</span></td><td class=c><span class="y">○</span></td><td class=c><span class="x">×</span></td><td class="num">146,426</td><td>落ちる</td></tr><tr class="rd"><td class=c><span class="x">×</span></td><td class=c><span class="y">○</span></td><td class=c><span class="nul">NULL</span></td><td class="num">1,388</td><td>落ちる</td></tr><tr class="rd"><td class=c><span class="x">×</span></td><td class=c><span class="x">×</span></td><td class=c><span class="y">○</span></td><td class="num">755,133</td><td>落ちる</td></tr><tr class="rd"><td class=c><span class="x">×</span></td><td class=c><span class="x">×</span></td><td class=c><span class="x">×</span></td><td class="num">441,044</td><td>落ちる</td></tr><tr class="rd"><td class=c><span class="x">×</span></td><td class=c><span class="x">×</span></td><td class=c><span class="nul">NULL</span></td><td class="num">3,505</td><td>落ちる</td></tr></tbody></table></div></div><div class="fig qb"><div class="scroll"><table class="ct"><thead><tr><th>上: 文具</th><th>下: price≥1000</th><th>件数</th><th>結果</th></tr></thead><tbody><tr class="rd"><td class=c><span class="y">○</span></td><td class=c><span class="y">○</span></td><td class="num">112,434</td><td>落ちる</td></tr><tr class="rk"><td class=c><span class="y">○</span></td><td class=c><span class="x">×</span></td><td class="num">246,940</td><td>残る</td></tr><tr class="rk"><td class=c><span class="y">○</span></td><td class=c><span class="nul">NULL</span></td><td class="num">1,028</td><td>残る<span class="wn">AND NOT なら落ちる</span></td></tr><tr class="rd"><td class=c><span class="x">×</span></td><td class=c><span class="y">○</span></td><td class="num">1,047,235</td><td>落ちる</td></tr><tr class="rd"><td class=c><span class="x">×</span></td><td class=c><span class="x">×</span></td><td class="num">587,470</td><td>落ちる</td></tr><tr class="rd"><td class=c><span class="x">×</span></td><td class=c><span class="nul">NULL</span></td><td class="num">4,893</td><td>落ちる</td></tr></tbody></table></div></div><dl><dt>見つけやすい</dt><dd>組み合わせを全部並べるので抜けがない。NULL も1行として必ず出る。</dd><dt>苦手</dt><dd>条件が1つ増えるごとに行が2〜3倍になる。表を読み慣れた人向け。</dd></dl></article><article class="card" id="c7"><header><span class="no">7</span><h2>日本語訳</h2></header><p class="what">テンプレートで文章にし、件数を添える。</p><div class="fig qa"><div class="jp"><p>商品のうち、<mark>次のどちらかに当てはまるもの</mark><span class="jn">652,504件</span></p><ul><li>カテゴリが文具（<strong>値段は問わない</strong>）<span class="jn">360,402件</span></li><li>カテゴリが雑貨で、かつ値段が 1000円以上<span class="jn">292,102件</span></li></ul></div></div><div class="fig qb"><div class="jp"><p>カテゴリが文具の商品<span class="jn">360,402件</span>から、値段が 1000円以上の商品<span class="jn">112,434件</span>を除いたもの<span class="jn">247,968件</span>。</p><p class="jw">値段が空（NULL）の文具 1,028件は、除かれずに残る。</p></div></div><dl><dt>見つけやすい</dt><dd>いちばん読みやすい。「値段は問わない」と書き出せば、括弧の誤りが言葉で分かる。</dd><dt>苦手</dt><dd>文面が自然なぶん、SQL の誤りまでもっともらしく読めてしまう。</dd></dl></article><article class="card" id="c8"><header><span class="no">8</span><h2>検索画面風</h2></header><p class="what">通販サイトの絞り込みパネルとして描く。</p><div class="fig qa"><div class="panel"><div class="ph">絞り込み</div><div class="pg"><div class="pgh">条件セット 1</div><div class="fl">カテゴリ</div><div class="fr on"><span class="box"></span>文具<span class="fn">36.0万</span></div><div class="fr "><span class="box"></span>雑貨<span class="fn">44.0万</span></div><div class="fl">価格</div><div class="rng"><span>下限なし</span>〜<span>上限なし</span></div></div><div class="or">または</div><div class="pg"><div class="pgh">条件セット 2</div><div class="fl">カテゴリ</div><div class="fr "><span class="box"></span>文具<span class="fn">36.0万</span></div><div class="fr on"><span class="box"></span>雑貨<span class="fn">44.0万</span></div><div class="fl">価格</div><div class="rng"><span class="set">1,000円</span>〜<span>上限なし</span></div></div><div class="pbtn">652,504件を表示</div></div></div><div class="fig qb"><div class="panel"><div class="ph">絞り込み</div><div class="pg"><div class="fl">カテゴリ</div><div class="fr on"><span class="box"></span>文具<span class="fn">36.0万</span></div><div class="fr "><span class="box"></span>雑貨<span class="fn">44.0万</span></div><div class="fr "><span class="box"></span>食品ほか<span class="fn">120.0万</span></div><div class="fl">価格</div><div class="rng ex"><span class="set">1,000円以上</span>を除外</div><div class="fr on"><span class="box"></span>価格未設定の商品も含める<span class="fn">1,028</span></div></div><div class="pbtn">247,968件を表示</div></div></div><dl><dt>見つけやすい</dt><dd>通販サイトを使う人なら説明なしで読める。NULL は「価格未設定を含める」で自然に出せる。</dd><dt>苦手</dt><dd>本物の画面は条件の間を AND でしかつながない。OR をまたぐ形は「条件セット」のような独自の部品が要る。</dd></dl></article><article class="card" id="c9"><header><span class="no">9</span><h2>ニアミス比較</h2></header><p class="what">ありがちな書き違いと件数を並べ、差の中身を書く。</p><div class="fig qa"><div class="nm"><div class="nmr"><div class="nml"><b>書いたとおり</b><code>文具 OR 雑貨 AND price≥1000</code></div><div class="nmb"><span class="kp" style="width:100.0%"></span><em>652,504</em></div></div><div class="nmr"><div class="nml"><b>括弧を付けたら</b><code>(文具 OR 雑貨) AND price≥1000</code></div><div class="nmb"><span class="dr" style="width:62.0%"></span><em>404,536</em></div><div class="nmn">差 247,968件は、1000円未満の文具 246,940件と値段 NULL の文具 1,028件</div></div></div></div><div class="fig qb"><div class="nm"><div class="nmr"><div class="nml"><b>書いたとおり</b><code>文具 EXCEPT price≥1000</code></div><div class="nmb"><span class="kp" style="width:23.7%"></span><em>247,968</em></div></div><div class="nmr"><div class="nml"><b>上下を逆にしたら</b><code>price≥1000 EXCEPT 文具</code></div><div class="nmb"><span class="dr" style="width:100.0%"></span><em>1,047,235</em></div><div class="nmn">4倍以上に増える。文具以外の1000円以上 1,047,235件</div></div><div class="nmr"><div class="nml"><b>AND NOT で書いたら</b><code>文具 AND NOT price≥1000</code></div><div class="nmb"><span class="dr" style="width:23.6%"></span><em>246,940</em></div><div class="nmn">値段 NULL の文具 1,028件だけ減る</div></div></div></div><dl><dt>見つけやすい</dt><dd>誤りそのものを件数の差で見せる。差の内訳が「何が違うか」の答えになる。</dd><dt>苦手</dt><dd>どの書き違いと比べるかを先に決めておく必要がある。想定外の誤りは出てこない。</dd></dl></article><article class="card" id="c10"><header><span class="no">10</span><h2>境界と NULL</h2></header><p class="what">境目ちょうどの件数と、NULL の件数を取り出す。</p><div class="fig qa"><svg viewBox="0 0 440 196" role="img" aria-label="雑貨の値段 950〜1050円の件数。1000円に境目の線" xmlns="http://www.w3.org/2000/svg"><rect x="43.0" y="159.1" width="29.6" height="10.9" class="dr"/><rect x="78.6" y="158.9" width="29.6" height="11.1" class="dr"/><text x="93.45454545454544" y="188" text-anchor="middle" class="m">960</text><rect x="114.3" y="159.1" width="29.6" height="10.9" class="dr"/><rect x="149.9" y="124.3" width="29.6" height="45.7" class="dr"/><text x="164.72727272727272" y="188" text-anchor="middle" class="m">980</text><rect x="185.5" y="159.1" width="29.6" height="10.9" class="dr"/><rect x="221.2" y="90.0" width="29.6" height="80.0" class="kp"/><text x="235.99999999999997" y="188" text-anchor="middle" class="m">1000</text><text x="235.99999999999997" y="84.0" text-anchor="middle" class="n" font-size="12">13,205</text><rect x="256.8" y="159.5" width="29.6" height="10.5" class="kp"/><rect x="292.5" y="159.8" width="29.6" height="10.2" class="kp"/><text x="307.27272727272725" y="188" text-anchor="middle" class="m">1020</text><rect x="328.1" y="159.5" width="29.6" height="10.5" class="kp"/><rect x="363.7" y="159.9" width="29.6" height="10.1" class="kp"/><text x="378.5454545454545" y="188" text-anchor="middle" class="m">1040</text><rect x="399.4" y="159.3" width="29.6" height="10.7" class="kp"/><line x1="218.2" y1="74" x2="218.2" y2="174" class="cut"/><text x="213.18181818181816" y="86" text-anchor="end" class="b" font-size="12">≥ 1000</text><line x1="40" y1="170" x2="432" y2="170" class="ax"/><text x="40" y="28" text-anchor="start" class="w">ちょうど1000円も残る（≥ だから）</text><text x="40" y="48" text-anchor="start" class="w">&gt; と書いたら落ちる</text><path d="M206.0,54 L236.0,68.0" class="wl"/><text x="32" y="188" text-anchor="end" class="m">円</text></svg><div class="pills"><span class="pill pd">値段 NULL の雑貨 1,388件 → 落ちる</span><span class="pill pk">値段 NULL の文具 1,028件 → 残る</span></div></div><div class="fig qb"><svg viewBox="0 0 440 196" role="img" aria-label="文具の値段 950〜1050円の件数。1000円に境目の線" xmlns="http://www.w3.org/2000/svg"><rect x="43.0" y="159.5" width="29.6" height="10.5" class="kp"/><rect x="78.6" y="160.0" width="29.6" height="10.0" class="kp"/><text x="93.45454545454544" y="188" text-anchor="middle" class="m">960</text><rect x="114.3" y="159.6" width="29.6" height="10.4" class="kp"/><rect x="149.9" y="126.0" width="29.6" height="44.0" class="kp"/><text x="164.72727272727272" y="188" text-anchor="middle" class="m">980</text><rect x="185.5" y="160.6" width="29.6" height="9.4" class="kp"/><rect x="221.2" y="90.0" width="29.6" height="80.0" class="dr"/><text x="235.99999999999997" y="188" text-anchor="middle" class="m">1000</text><text x="235.99999999999997" y="84.0" text-anchor="middle" class="n" font-size="12">10,939</text><rect x="256.8" y="160.7" width="29.6" height="9.3" class="dr"/><rect x="292.5" y="161.0" width="29.6" height="9.0" class="dr"/><text x="307.27272727272725" y="188" text-anchor="middle" class="m">1020</text><rect x="328.1" y="161.6" width="29.6" height="8.4" class="dr"/><rect x="363.7" y="161.4" width="29.6" height="8.6" class="dr"/><text x="378.5454545454545" y="188" text-anchor="middle" class="m">1040</text><rect x="399.4" y="161.5" width="29.6" height="8.5" class="dr"/><line x1="218.2" y1="74" x2="218.2" y2="174" class="cut"/><text x="213.18181818181816" y="86" text-anchor="end" class="b" font-size="12">≥ 1000</text><line x1="40" y1="170" x2="432" y2="170" class="ax"/><text x="40" y="28" text-anchor="start" class="w">ちょうど1000円は除かれる</text><text x="40" y="48" text-anchor="start" class="w">&gt; と書いたら残る</text><path d="M206.0,54 L236.0,68.0" class="wl"/><text x="32" y="188" text-anchor="end" class="m">円</text></svg><div class="pills"><span class="pill pk">値段 NULL の文具 1,028件 → 残る（EXCEPT だから）</span><span class="pill pd">AND NOT で書くと落ちる</span></div></div><dl><dt>見つけやすい</dt><dd>≥ と > の違い、NULL の扱いという、ほかの図で見落とす点を拾える。</dd><dt>苦手</dt><dd>これだけでは全体の形が分からない。ほかの図に添える補助向き。</dd></dl></article>
+</div></div>
+
+<script>
+{
+  const root = document.documentElement;
+  const btns = [...document.querySelectorAll('.seg button')];
+  const set = (q) => {
+    root.dataset.q = q;
+    btns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.q === q)));
+  };
+  btns.forEach((b) => b.addEventListener('click', () => {
+    set(b.dataset.q);
+    history.replaceState(null, '', '#' + b.dataset.q);
+  }));
+  const fromHash = () => set(location.hash === '#b' ? 'b' : 'a');
+  window.addEventListener('hashchange', fromHash);
+  fromHash();
+}
+</script>
+</body>
+</html>
