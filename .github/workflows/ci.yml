@@ -18,7 +18,7 @@ jobs:
           persist-credentials: false
 
       # Python 本体は uv が .python-version を読んで用意する。
-      - uses: astral-sh/setup-uv@v10.4.1
+      - uses: astral-sh/setup-uv@v10.4.2
 
       - name: uv のロック済み環境を作成する
         run: uv sync --locked
