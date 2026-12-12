@@ -77,3 +77,25 @@ def test_renderers_are_shown_side_by_side(
     assert "<svg>dummy</svg>" in page
     index = (tmp_path / "index.html").read_text(encoding="utf-8")
     assert 'id="dummy"' in index
+
+
+def test_pattern_page_shows_round_trip(tmp_path: Path) -> None:
+    # 図から組み直した SQL と、元の SQL と結果が一致したかがページに載る。
+    build(PATTERNS, tmp_path)
+    for path in (tmp_path / "patterns").glob("*.html"):
+        page = path.read_text(encoding="utf-8")
+        assert "図から組み直した SQL" in page
+        assert "✓ 元の SQL と同じ結果になりました" in page, path.name
+    index = (tmp_path / "index.html").read_text(encoding="utf-8")
+    assert index.count("往復検証 ✓ 一致") == len(find_patterns(PATTERNS))
+
+
+def test_round_trip_is_skipped_without_schema(tmp_path: Path) -> None:
+    src = tmp_path / "patterns"
+    src.mkdir()
+    (src / "01_x.sql").write_text(
+        "-- 見出し\nSELECT id FROM t WHERE id = 1;\n", encoding="utf-8"
+    )
+    build(src, tmp_path / "out")
+    page = (tmp_path / "out" / "patterns" / "01_x.html").read_text(encoding="utf-8")
+    assert "図から組み直した SQL" not in page

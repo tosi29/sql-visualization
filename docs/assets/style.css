@@ -86,3 +86,9 @@ pre {
 .unsupported { padding: 12px; border: 1px dashed #dc2626; border-radius: 8px; color: #dc2626; }
 .pager { display: flex; justify-content: space-between; gap: 16px; margin-top: 32px; flex-wrap: wrap; }
 .pager .next { margin-left: auto; }
+/* 往復検証（図から組み直した SQL が元と同じ結果になるか） */
+.roundtrip { margin-top: 24px; }
+.roundtrip .status { font-weight: 700; }
+.status.ok, .check.ok { color: #16a34a; }
+.status.ng, .check.ng { color: #dc2626; }
+.card .check { font-size: 0.8rem; font-weight: 700; }

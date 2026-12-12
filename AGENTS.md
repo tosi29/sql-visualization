@@ -20,6 +20,8 @@ AIが書いたSQLの意味を、一般の人が視覚的に理解できるよう
 * `sqlviz/`: SQL を解析して図（SVG）を描くライブラリ
   * `parse.py` / `model.py` / `describe.py`: どの描き方にも共通の、SQL を読む部分
   * `renderers/`: 描き方。1 つ 1 ファイルで、`renderers/__init__.py` の `RENDERERS` に登録する
+  * `roundtrip.py`: 往復検証。データフロー図に描かれたものだけから SQL を組み直し、DuckDB で元の SQL と結果が一致するかを比べる。
+    図の部品や関門の文を変えたら、ここの読み方も合わせる（合わせないと `tests/test_roundtrip.py` が落ちる）
 * `catalog/`: `patterns/` から図のカタログを組み立てるビルドスクリプト
 * `explorations/`: 描き方の候補を手で組んだ見本（1 案 1 フォルダ）。決定論で描く決まりの外に置く。
   フォルダの `page.html` は `catalog.build` が `docs/explorations/` に写す。詳しくは `explorations/README.md`

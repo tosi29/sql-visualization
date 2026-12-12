@@ -11,6 +11,9 @@ docs/ は GitHub Pages でそのまま公開する前提の生成物。手で編
 explorations/<名前>/page.html（描き方の候補を手で組んだ見本）は、docs/explorations/<名前>/ に
 そのまま写し、トップページの「アイデアの見本」から辿れるようにする。
 
+patterns/schema.sql があれば、それを流した DuckDB で往復検証（sqlviz.roundtrip）を回し、
+図から組み直した SQL と、元の SQL と結果が一致したかをパターンのページに載せる。
+
 描き方は sqlviz.renderers.RENDERERS の順に、パターンごとのページへ横に並べる。
 同じ SQL を描き方どうしで見比べるためのカタログなので、描き方ごとにページを分けない。
 """
@@ -32,6 +35,7 @@ from sqlviz import (
     parse_sql,
     summarize,
 )
+from sqlviz.roundtrip import RoundTrip, RoundTripError, connect, round_trip
 
 ROOT = Path(__file__).resolve().parent.parent
 PATTERNS = ROOT / "patterns"
@@ -57,6 +61,15 @@ class Pattern:
     sql: str  # 見出しのコメントを除いた本文
     summary: str | None
     figures: tuple[Figure, ...]  # RENDERERS と同じ順
+    check: Check | None = None  # 往復検証。schema.sql が無いか、図にできないときは None
+
+
+@dataclass(frozen=True)
+class Check:
+    """往復検証の結果。組み直せなかったときは result が None で、error に理由が入る。"""
+
+    result: RoundTrip | None
+    error: str | None
 
 
 def find_patterns(root: Path) -> list[Path]:
@@ -94,7 +107,20 @@ def load_pattern(path: Path, root: Path) -> Pattern:
         body,
         summary,
         tuple(draw(r, query, summary) for r in RENDERERS),
+        check(text, root / "schema.sql"),
     )
+
+
+def check(sql: str, schema: Path) -> Check | None:
+    if not schema.is_file():
+        return None
+    con = connect([schema.read_text(encoding="utf-8")])
+    try:
+        return Check(round_trip(sql, con), None)
+    except (RoundTripError, UnsupportedSQLError) as exc:
+        return Check(None, str(exc))
+    finally:
+        con.close()
 
 
 def draw(renderer: Renderer, query: Query, summary: str) -> Figure:
@@ -130,6 +156,39 @@ def diagram(figure: Figure) -> str:
     return f'<p class="unsupported">図にできません: {escape(figure.error or "")}</p>'
 
 
+def check_badge(check: Check | None) -> str:
+    if check is None:
+        return ""
+    if check.result is not None and check.result.matches:
+        return '<span class="check ok">往復検証 ✓ 一致</span>'
+    return '<span class="check ng">往復検証 ✗ 不一致</span>'
+
+
+def check_html(check: Check | None) -> str:
+    """図から組み直した SQL と、元の SQL と結果が一致したかを見せる。"""
+    if check is None:
+        return ""
+    if check.result is None:
+        status = f'<p class="status ng">✗ 図から SQL を組み直せませんでした: {escape(check.error or "")}</p>'
+        rebuilt = ""
+    else:
+        r = check.result
+        if r.matches:
+            status = f'<p class="status ok">✓ 元の SQL と同じ結果になりました（{len(r.rows)} 行）</p>'
+        else:
+            status = (
+                f'<p class="status ng">✗ 元の SQL と結果が違います'
+                f"（元 {len(r.rows)} 行 / 組み直し {len(r.rebuilt_rows)} 行）</p>"
+            )
+        rebuilt = f"<pre><code>{escape(r.rebuilt_sql)}</code></pre>"
+    return f"""<section class="roundtrip">
+<h2>図から組み直した SQL</h2>
+<p>図に描かれたもの（表・関門の文・合流点の形・A と B の並び・結果の列）だけを読んで SQL を書き直し、サンプルデータで元の SQL と結果を比べています。一致すれば、図は SQL の意味を取りこぼしていません。</p>
+{status}
+{rebuilt}
+</section>"""
+
+
 def legend_html(renderer: Renderer) -> str:
     items = "\n".join(
         f"""<li><span class="icon">{svg}</span><span>{escape(text)}</span></li>"""
@@ -158,6 +217,7 @@ def index_html(patterns: list[Pattern], explorations: list[tuple[str, str]]) -> 
 <span class="slug">{escape(p.slug)}</span>
 <span class="title">{escape(p.title)}</span>
 <span class="summary">{escape(p.summary or "図にできません")}</span>
+{check_badge(p.check)}
 {diagram(p.figures[0])}
 </a></li>"""
         for p in patterns
@@ -218,6 +278,7 @@ def pattern_html(patterns: list[Pattern], i: int) -> str:
 <div class="figures">
 {figures}
 </div>
+{check_html(p.check)}
 <section class="sql">
 <h2>SQL</h2>
 <pre><code>{escape(p.sql)}</code></pre>
