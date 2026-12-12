@@ -8,6 +8,9 @@ docs/ は GitHub Pages でそのまま公開する前提の生成物。手で編
 パターンの SQL ファイルは、先頭の「-- 」で始まる行を見出しと説明として読む。
 1 行目が見出し、残りが説明。それより後ろが SQL の本文として図の下に載る。
 
+diffs/ の書き直しの組（前と後の SQL）は、差分図のページとして docs/diffs/ に書き出す
+（catalog/diffs.py）。
+
 explorations/<名前>/page.html（描き方の候補を手で組んだ見本）は、docs/explorations/<名前>/ に
 そのまま写し、トップページの「アイデアの見本」から辿れるようにする。
 
@@ -24,6 +27,7 @@ from dataclasses import dataclass
 from html import escape, unescape
 from pathlib import Path
 
+from catalog.diffs import DiffCase, case_body, find_diffs, index_section, load_case
 from sqlviz import (
     RENDERERS,
     Query,
@@ -37,6 +41,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PATTERNS = ROOT / "patterns"
 DOCS = ROOT / "docs"
 EXPLORATIONS = ROOT / "explorations"
+DIFFS = ROOT / "diffs"
 STYLE = Path(__file__).resolve().parent / "style.css"
 
 SITE_TITLE = "SQL の図カタログ"
@@ -150,7 +155,11 @@ def page_title(html: str) -> str:
     return unescape(m.group(1).strip()) if m else ""
 
 
-def index_html(patterns: list[Pattern], explorations: list[tuple[str, str]]) -> str:
+def index_html(
+    patterns: list[Pattern],
+    explorations: list[tuple[str, str]],
+    diffs: list[DiffCase] | None = None,
+) -> str:
     """explorations は (フォルダ名, ページの見出し) の並び。"""
     legends = "\n".join(legend_html(r) for r in RENDERERS)
     cards = "\n".join(
@@ -175,6 +184,7 @@ def index_html(patterns: list[Pattern], explorations: list[tuple[str, str]]) -> 
 {cards}
 </ol>
 </section>"""
+    body += index_section(diffs or [])
     if explorations:
         items = "\n".join(
             f'<li><a href="explorations/{escape(name)}/index.html">{escape(title or name)}</a></li>'
@@ -236,6 +246,7 @@ def build(
     patterns_dir: Path = PATTERNS,
     out: Path = DOCS,
     explorations_dir: Path = EXPLORATIONS,
+    diffs_dir: Path = DIFFS,
 ) -> list[Path]:
     """カタログを out に書き出し、書いたファイルを返す。out の中の古い生成物は消す。
 
@@ -244,7 +255,8 @@ def build(
     patterns = [
         load_pattern(path, patterns_dir) for path in find_patterns(patterns_dir)
     ]
-    for sub in ("patterns", "assets", "explorations"):
+    diffs = [load_case(path) for path in find_diffs(diffs_dir)]
+    for sub in ("patterns", "assets", "explorations", "diffs"):
         if (out / sub).exists():
             shutil.rmtree(out / sub)
     explorations = {
@@ -253,7 +265,9 @@ def build(
     }
     files: dict[Path, str] = {
         out / "index.html": index_html(
-            patterns, [(name, page_title(h)) for name, h in explorations.items()]
+            patterns,
+            [(name, page_title(h)) for name, h in explorations.items()],
+            diffs,
         ),
         out / "assets" / "style.css": STYLE.read_text(encoding="utf-8"),
         # GitHub Pages の Jekyll 処理を通さず、そのまま配信させる。
@@ -261,6 +275,12 @@ def build(
     }
     for i, p in enumerate(patterns):
         files[out / "patterns" / f"{p.slug}.html"] = pattern_html(patterns, i)
+    for i, case in enumerate(diffs):
+        files[out / "diffs" / f"{case.slug}.html"] = page(
+            f"{case.title} | 書き直しの差分 | {SITE_TITLE}",
+            case_body(diffs, i),
+            depth=1,
+        )
     for name, html in explorations.items():
         files[out / "explorations" / name / "index.html"] = html
     for path, text in files.items():
