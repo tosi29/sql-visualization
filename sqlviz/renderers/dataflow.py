@@ -10,6 +10,12 @@
 * 2 つの流れ A・B を円の重なりで合流させる: 集合演算。塗った部分が結果に残る。
   UNION は両方の円、INTERSECT は重なり、EXCEPT は A から重なりを除いた部分。
   EXCEPT で除く側（B）の線は赤い破線にする。
+* 2 つの円筒から伸びた線が二重枠の箱（結合の関門）に入る: JOIN。
+  結合の列の値が等しい行どうしが横につながって下へ進む。相手が複数あれば、その数だけ行が増える。
+  相手が見つからなかった行は関門の横から出る。赤い破線の先の ✕ は「ここで落ちる」。
+  LEFT JOIN では、左の表の相手が無い行は青い線で関門を迂回し、右の列を空欄にして合流する。
+* 黄色の箱: 注意書き。LEFT JOIN で残したはずの行を WHERE が必ず落としてしまう、のような
+  書き方と結果の食い違いを、SQL の形から決定論的に見つけて示す。
 * 緑の角丸の箱: 結果。
 
 """
@@ -24,12 +30,15 @@ from sqlviz.model import (
     BoolGroup,
     Compare,
     Cond,
+    JoinKind,
     Not,
     Query,
     Select,
     SetOp,
+    has_join,
     output_columns,
     tables,
+    where_drops_unmatched,
 )
 from sqlviz.parse import UnsupportedSQLError
 from sqlviz.renderers.base import Renderer
@@ -51,6 +60,9 @@ NEGATIVE = "#dc2626"
 RESULT_FILL = "#bbf7d0"
 RESULT_STROKE = "#16a34a"
 TABLE_FILL = "#e2e8f0"
+WARN_FILL = "#fef3c7"
+WARN_STROKE = "#d97706"
+WARN_INK = "#92400e"
 
 ARROW_GAP = 28  # 縦に並べた部品どうしの間隔（矢印の長さ）
 BRANCH_GAP = 28  # 横に並べた流れどうしの間隔
@@ -320,6 +332,231 @@ class ParallelBlock(Block):
         self.merge.draw(c, cx - self.merge.w / 2, merge_top)
 
 
+class JoinGateBlock(Block):
+    """結合の関門。二重枠で、ふつうの関門（しぼる）と見分ける。"""
+
+    PAD = 14.0
+
+    def __init__(self, left_key: str, right_key: str) -> None:
+        self.title = f"結合: {left_key} = {right_key}"
+        self.lines = (
+            "値が等しい行どうしを横につなぐ",
+            "相手が複数あれば、その数だけ行が増える",
+        )
+        widest = max(
+            text_width(self.title), *(text_width(line, SMALL) for line in self.lines)
+        )
+        self.w = widest + 2 * self.PAD + 8
+        self.h = 70.0
+
+    def draw(self, c: Canvas, x: float, y: float) -> None:
+        c.add(
+            f'<rect x="{fmt(x)}" y="{fmt(y)}" width="{fmt(self.w)}" height="{fmt(self.h)}" rx="8" '
+            f'fill="#f8fafc" stroke="{INK}" stroke-width="2"/>'
+        )
+        c.add(
+            f'<rect x="{fmt(x + 4)}" y="{fmt(y + 4)}" width="{fmt(self.w - 8)}" '
+            f'height="{fmt(self.h - 8)}" rx="5" fill="none" stroke="{INK}" stroke-width="1"/>'
+        )
+        cx = x + self.w / 2
+        c.text(cx, y + 26, self.title, weight="bold")
+        c.text(cx, y + 44, self.lines[0], size=SMALL, fill=MUTED)
+        c.text(cx, y + 59, self.lines[1], size=SMALL, fill=MUTED)
+
+
+def _drop_mark(c: Canvas, x: float, y: float) -> None:
+    """「ここで落ちる」の ✕ 印。(x, y) が中心。"""
+    r = 6.0
+    for dx in (-r, r):
+        c.add(
+            f'<line x1="{fmt(x - r)}" y1="{fmt(y - dx)}" x2="{fmt(x + r)}" y2="{fmt(y + dx)}" '
+            f'stroke="{NEGATIVE}" stroke-width="2.5" stroke-linecap="round"/>'
+        )
+
+
+def _side_arrow(
+    c: Canvas, points: list[tuple[float, float]], color: str, sign: float
+) -> None:
+    """最後の区間が横向きの線。sign は矢じりの向き（+1 で右、-1 で左）。"""
+    *head, (lx, ly) = points
+    pts = " ".join(f"{fmt(px)},{fmt(py)}" for px, py in [*head, (lx - sign * 7, ly)])
+    c.add(f'<polyline points="{pts}" fill="none" stroke="{color}" stroke-width="2"/>')
+    c.add(
+        f'<polygon points="{fmt(lx - sign * 9)},{fmt(ly - 5)} {fmt(lx - sign * 9)},{fmt(ly + 5)} '
+        f'{fmt(lx)},{fmt(ly)}" fill="{color}"/>'
+    )
+
+
+class JoinBlock(Block):
+    """2 つの表を結合の関門で合流させる。相手が無い行の行き先を、関門の横に描き分ける。"""
+
+    TABLE_GAP = 56.0
+    BUS = 18.0  # 表の下から、横へ曲がるまで
+    INTO = 40.0  # 表の下から、関門の上まで
+    OUT = 34.0  # 関門の横から、脇の線まで
+    DROP = 30.0  # 関門の下から、✕ の矢印の先まで
+    TEXT_GAP = 8.0
+
+    def __init__(
+        self, left: str, right: str, kind: JoinKind, left_key: str, right_key: str
+    ) -> None:
+        self.kind = kind
+        self.left_table = TableBlock(left)
+        self.right_table = TableBlock(right)
+        self.gate = JoinGateBlock(left_key, right_key)
+        if kind == "left":
+            self.left_lines = (
+                f"相手が無い {left} の行も残す",
+                f"{right} の列は空欄（NULL）",
+            )
+        else:
+            self.left_lines = (f"相手が無い {left} の行", "ここで落ちる")
+        self.right_lines = (f"相手が無い {right} の行", "ここで落ちる")
+        tables_h = max(self.left_table.h, self.right_table.h)
+        self.gate_top = tables_h + self.INTO
+        self.gate_bottom = self.gate_top + self.gate.h
+        self.h = self.gate_bottom + self.DROP + 58
+        side = self.gate.w / 2 + self.OUT + self.TEXT_GAP
+        left_ext = max(
+            self.TABLE_GAP / 2 + self.left_table.w,
+            side + max(text_width(t, SMALL) for t in self.left_lines),
+        )
+        right_ext = max(
+            self.TABLE_GAP / 2 + self.right_table.w,
+            side + max(text_width(t, SMALL) for t in self.right_lines),
+        )
+        self.w = 2 * max(left_ext, right_ext)
+
+    def draw(self, c: Canvas, x: float, y: float) -> None:
+        cx = x + self.w / 2
+        lt, rt, gate = self.left_table, self.right_table, self.gate
+        lx = cx - self.TABLE_GAP / 2 - lt.w
+        rx = cx + self.TABLE_GAP / 2
+        lt.draw(c, lx, y)
+        rt.draw(c, rx, y)
+
+        gy = y + self.gate_top
+        gb = y + self.gate_bottom
+        gx = cx - gate.w / 2
+        # 左右の表から関門へ。色で、どちらの表から来た行かを見分ける。
+        # 表の真下に関門があればまっすぐ下ろし、はみ出す表だけ関門の端へ曲げる。
+        reach = gate.w / 2 - 20
+        for tcx, th, color in (
+            (lx + lt.w / 2, lt.h, COLOR_A),
+            (rx + rt.w / 2, rt.h, COLOR_B),
+        ):
+            port = min(max(tcx, cx - reach), cx + reach)
+            top = y + th
+            if port == tcx:
+                c.wire([(tcx, top), (tcx, gy)], color=color)
+            else:
+                bus = top + self.BUS
+                c.wire([(tcx, top), (tcx, bus), (port, bus), (port, gy)], color=color)
+        gate.draw(c, gx, gy)
+
+        # 相手が見つかった組は、関門の下から結果へ進む。
+        c.wire([(cx, gb), (cx, y + self.h)], arrow=False)
+        c.text(
+            cx + 8,
+            gb + 18,
+            "相手が見つかった組",
+            size=SMALL,
+            fill=MUTED,
+            anchor="start",
+        )
+
+        mid = gy + gate.h / 2
+        end = gb + self.DROP
+        # 右の表の相手が無い行は、INNER でも LEFT でも落ちる。
+        ox = gx + gate.w + self.OUT
+        right_points = [(gx + gate.w, mid), (ox, mid), (ox, end)]
+        self._drop(c, right_points, self.right_lines, "start")
+        ox = gx - self.OUT
+        if self.kind == "inner":
+            self._drop(c, [(gx, mid), (ox, mid), (ox, end)], self.left_lines, "end")
+            return
+        # LEFT JOIN: 左の表の相手が無い行は、関門を迂回して合流する。
+        join_y = end + 18
+        _side_arrow(
+            c, [(gx, mid), (ox, mid), (ox, join_y), (cx - 4, join_y)], COLOR_A, 1
+        )
+        c.add(f'<circle cx="{fmt(cx)}" cy="{fmt(join_y)}" r="4" fill="{COLOR_A}"/>')
+        tx = ox - self.TEXT_GAP
+        for i, line in enumerate(self.left_lines):
+            c.text(tx, gb + 14 + 16 * i, line, size=SMALL, fill=COLOR_A, anchor="end")
+
+    @staticmethod
+    def _drop(
+        c: Canvas,
+        points: list[tuple[float, float]],
+        lines: tuple[str, ...],
+        anchor: str,
+    ) -> None:
+        """相手が無い行を、赤い破線で脇へ出して ✕ で止める。"""
+        c.wire(points, color=NEGATIVE, dashed=True)
+        ox, end = points[-1]
+        _drop_mark(c, ox, end + 10)
+        # 文字は図の外側へ伸ばし、真ん中の流れと重ならないようにする。
+        tx = ox + 10 if anchor == "end" else ox - 10
+        for i, line in enumerate(lines):
+            c.text(
+                tx, end + 36 + 15 * i, line, size=SMALL, fill=NEGATIVE, anchor=anchor
+            )
+
+
+class SideLegendBlock(Block):
+    """凡例用: 関門の横から出る線だけを描いた見本。"""
+
+    def __init__(self, passes: bool) -> None:
+        self.passes = passes
+        self.w = 64.0
+        self.h = 40.0
+
+    def draw(self, c: Canvas, x: float, y: float) -> None:
+        if self.passes:
+            _side_arrow(
+                c,
+                [
+                    (x, y + 6),
+                    (x + 14, y + 6),
+                    (x + 14, y + 26),
+                    (x + self.w - 4, y + 26),
+                ],
+                COLOR_A,
+                1,
+            )
+            c.add(
+                f'<circle cx="{fmt(x + self.w)}" cy="{fmt(y + 26)}" r="4" fill="{COLOR_A}"/>'
+            )
+        else:
+            c.wire(
+                [(x, y + 6), (x + 30, y + 6), (x + 30, y + 22)],
+                color=NEGATIVE,
+                dashed=True,
+            )
+            _drop_mark(c, x + 30, y + 32)
+
+
+class WarningBlock(Block):
+    """注意書き。SQL の形から決まる、書き方と結果の食い違いを示す。"""
+
+    def __init__(self, lines: tuple[str, ...]) -> None:
+        self.lines = lines
+        self.w = max(text_width(line, SMALL) for line in lines) + 52
+        self.h = 16.0 + 17 * len(lines)
+
+    def draw(self, c: Canvas, x: float, y: float) -> None:
+        c.add(
+            f'<rect x="{fmt(x)}" y="{fmt(y)}" width="{fmt(self.w)}" height="{fmt(self.h)}" rx="6" '
+            f'fill="{WARN_FILL}" stroke="{WARN_STROKE}" stroke-width="2"/>'
+        )
+        c.text(x + 18, y + 25, "!", size=18, fill=WARN_STROKE, weight="bold")
+        for i, line in enumerate(self.lines):
+            c.text(
+                x + 36, y + 24 + 17 * i, line, size=SMALL, fill=WARN_INK, anchor="start"
+            )
+
+
 def cond_block(cond: Cond) -> Block:
     if isinstance(cond, Compare):
         return GateBlock(compare_text(cond))
@@ -363,7 +600,34 @@ def set_block(query: SetOp) -> Block:
     )
 
 
+def join_diagram_block(query: Query) -> Block:
+    if not isinstance(query, Select) or query.join is None:
+        raise UnsupportedSQLError(
+            "集合演算と JOIN を組み合わせた SQL はまだ図にできません。"
+        )
+    join = query.join
+    parts: list[Block] = [
+        JoinBlock(query.table, join.table, join.kind, join.left_key, join.right_key)
+    ]
+    if query.where is not None:
+        parts.append(cond_block(query.where))
+        if where_drops_unmatched(query):
+            parts.append(
+                WarningBlock(
+                    (
+                        f"この条件は {join.table} の列が空欄だと真にならない。",
+                        f"迂回して残したはずの {query.table} の行も、ここで全部落ちる",
+                        "（結果は INNER JOIN と同じ）。",
+                    )
+                )
+            )
+    parts.append(ResultBlock(output_columns(query)))
+    return SeriesBlock(parts)
+
+
 def diagram_block(query: Query) -> Block:
+    if has_join(query):
+        return join_diagram_block(query)
     names = tables(query)
     if len(names) != 1:
         raise UnsupportedSQLError("複数の表を読む SQL はまだ図にできません。")
@@ -403,6 +667,22 @@ def legend() -> list[tuple[str, str]]:
         (
             MergeBlock(MergeStyle("except", "", ""), (COLOR_A, NEGATIVE)),
             "A から B に入るものを除く（EXCEPT）。除く側の線は赤い破線。",
+        ),
+        (
+            JoinGateBlock("A.列", "B.列"),
+            "結合の関門（JOIN）。上の 2 つの表から、列の値が等しい行どうしをつないで下へ進める。",
+        ),
+        (
+            SideLegendBlock(passes=False),
+            "相手が無く、ここで落ちる行（INNER JOIN の両側と、LEFT JOIN の右の表）。",
+        ),
+        (
+            SideLegendBlock(passes=True),
+            "LEFT JOIN で相手が無い左の表の行。右の列を空欄（NULL）にして合流する。",
+        ),
+        (
+            WarningBlock(("注意書き",)),
+            "書き方と結果が食い違うところ（LEFT JOIN で残した行を WHERE が必ず落とす、など）。",
         ),
         (ResultBlock(("列",)), "結果。"),
     ]

@@ -41,11 +41,14 @@ def test_every_pattern_has_a_page(tmp_path: Path) -> None:
 def test_unsupported_pattern_shows_reason(tmp_path: Path) -> None:
     src = tmp_path / "patterns"
     src.mkdir()
-    (src / "01_join.sql").write_text(
-        "-- JOIN の例\nSELECT * FROM a JOIN b ON a.id = b.id;\n", encoding="utf-8"
+    (src / "01_right_join.sql").write_text(
+        "-- RIGHT JOIN の例\nSELECT * FROM a RIGHT JOIN b ON a.id = b.id;\n",
+        encoding="utf-8",
     )
     build(src, tmp_path / "out")
-    page = (tmp_path / "out" / "patterns" / "01_join.html").read_text(encoding="utf-8")
+    page = (tmp_path / "out" / "patterns" / "01_right_join.html").read_text(
+        encoding="utf-8"
+    )
     assert "図にできません" in page
 
 

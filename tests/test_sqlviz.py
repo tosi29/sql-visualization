@@ -8,7 +8,16 @@ from pathlib import Path
 import pytest
 
 from sqlviz import RENDERERS, Renderer, UnsupportedSQLError, parse_sql, summarize
-from sqlviz.model import BoolGroup, Compare, Not, Select, SetOp, Value
+from sqlviz.model import (
+    BoolGroup,
+    Compare,
+    Join,
+    Not,
+    Select,
+    SetOp,
+    Value,
+    where_drops_unmatched,
+)
 from sqlviz.renderers.dataflow import render as render_svg
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -66,7 +75,18 @@ def test_parse_not() -> None:
 @pytest.mark.parametrize(
     "sql",
     [
-        "SELECT * FROM a JOIN b ON a.id = b.id",
+        "SELECT * FROM a RIGHT JOIN b ON a.id = b.id",
+        "SELECT * FROM a FULL JOIN b ON a.id = b.id",
+        "SELECT * FROM a CROSS JOIN b",
+        "SELECT * FROM a JOIN b USING (id)",
+        "SELECT * FROM a x JOIN b ON x.id = b.id",
+        "SELECT * FROM a JOIN b ON a.id = b.id AND b.n > 1",
+        "SELECT * FROM a JOIN b ON a.id = a.k",
+        "SELECT * FROM a JOIN b ON a.id = b.id JOIN c ON b.id = c.id",
+        "SELECT x FROM a JOIN b ON a.id = b.id",
+        "SELECT a.x FROM a JOIN b ON a.id = b.id WHERE n = 1",
+        "SELECT a.* FROM a JOIN b ON a.id = b.id",
+        "SELECT a.x FROM a",
         "SELECT x FROM t UNION ALL SELECT x FROM t",
         "SELECT x FROM t UNION SELECT x FROM t UNION SELECT x FROM t",
         "SELECT category, count(*) FROM t GROUP BY category",
@@ -81,6 +101,68 @@ def test_unsupported_sql_is_refused(sql: str) -> None:
     # 一部だけ描くと違う意味の図になるので、図にできない形は必ず断る。
     with pytest.raises(UnsupportedSQLError):
         parse_sql(sql)
+
+
+def test_parse_join() -> None:
+    assert parse_sql(read("13_inner_join_with_where.sql")) == Select(
+        table="products",
+        columns=("products.name", "orders.order_id", "orders.quantity"),
+        where=Compare("products.category", "=", Value("食品", is_string=True)),
+        join=Join("inner", "orders", "products.id", "orders.product_id"),
+    )
+
+
+def test_join_keys_are_ordered_left_then_right() -> None:
+    # ON の左右を入れ替えても同じ意味なので、同じ中間形式・同じ図になる。
+    a = parse_sql("SELECT * FROM p LEFT JOIN o ON p.id = o.pid")
+    b = parse_sql("SELECT * FROM p LEFT JOIN o ON o.pid = p.id")
+    assert a == b
+    assert render_svg(a) == render_svg(b)
+
+
+@pytest.mark.parametrize(
+    ("where", "drops"),
+    [
+        ("o.n >= 2", True),
+        ("NOT (o.n >= 2)", True),
+        ("p.c = 'x' AND o.n >= 2", True),
+        ("o.n >= 2 OR o.m = 1", True),
+        ("p.c = 'x'", False),
+        ("p.c = 'x' OR o.n >= 2", False),
+        ("NOT (p.c = 'x' AND o.n >= 2)", False),
+    ],
+)
+def test_where_drops_unmatched(where: str, drops: bool) -> None:
+    # 右の表の列が空欄（NULL）だと比較は「不明」になる。条件全体が真になりえなければ、
+    # LEFT JOIN で残した行は WHERE で必ず落ちる。
+    query = parse_sql(f"SELECT * FROM p LEFT JOIN o ON p.id = o.pid WHERE {where}")
+    assert isinstance(query, Select)
+    assert where_drops_unmatched(query) is drops
+    assert ("INNER JOIN と同じ" in render_svg(query)) is drops
+
+
+def test_inner_join_never_warns() -> None:
+    query = parse_sql("SELECT * FROM p JOIN o ON p.id = o.pid WHERE o.n >= 2")
+    assert isinstance(query, Select)
+    assert not where_drops_unmatched(query)
+
+
+def test_inner_and_left_join_are_drawn_differently() -> None:
+    inner = render_svg(parse_sql(read("11_inner_join.sql")))
+    left = render_svg(parse_sql(read("12_left_join.sql")))
+    # INNER は両側の相手が無い行が落ち、LEFT は左の行が迂回して残る。
+    assert inner.count("ここで落ちる") == 2
+    assert left.count("ここで落ちる") == 1
+    assert "相手が無い products の行も残す" in left
+    assert "相手が無い products の行も残す" not in inner
+
+
+def test_join_inside_set_operation_is_refused_when_drawing() -> None:
+    query = parse_sql(
+        "SELECT a.x FROM a JOIN b ON a.id = b.id UNION SELECT a.x FROM a JOIN b ON a.id = b.id"
+    )
+    with pytest.raises(UnsupportedSQLError):
+        render_svg(query)
 
 
 def test_set_operation_over_two_tables_is_refused_when_drawing() -> None:
@@ -100,6 +182,16 @@ def test_set_operation_over_two_tables_is_refused_when_drawing() -> None:
         (
             "07_except.sql",
             "products から、【category が「文具」】の行のうち、【price が 1000 以上】の行に入らない行を取り出す。",
+        ),
+        (
+            "11_inner_join.sql",
+            "products と orders を「products.id = orders.product_id」で結びつけ、両方に相手がある組を取り出す。",
+        ),
+        (
+            "14_left_join_where_right.sql",
+            "products に orders を「products.id = orders.product_id」で結びつけ"
+            "（相手が無い products の行も残し）、orders.quantity が 2 以上の組を取り出す。"
+            "ただしこの条件では、相手が無い products の行は 1 行も残らない。",
         ),
     ],
 )

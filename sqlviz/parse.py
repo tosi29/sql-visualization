@@ -16,6 +16,8 @@ from sqlviz.model import (
     Compare,
     CompareOp,
     Cond,
+    Join,
+    JoinKind,
     Not,
     Query,
     Select,
@@ -55,6 +57,12 @@ _SET_KINDS: dict[str, SetKind] = {
     "INTERSECT": "intersect",
     "EXCEPT": "except",
 }
+
+
+_JOIN_KINDS: dict[str, JoinKind] = {"INNER": "inner", "LEFT": "left"}
+
+# 結合した SELECT で列名に付けてよい表の名前。None なら結合していないので「表.列」を断る。
+Scope = tuple[str, ...] | None
 
 
 def parse_sql(sql: str) -> Query:
@@ -126,63 +134,135 @@ def _select(node: Node) -> Select:
         if node.get(key) is not None:
             raise UnsupportedSQLError(f"{label}はまだ図にできません。")
     source = node.get("from_table")
-    if source is None or source.get("type") != "BASE_TABLE":
+    if source is None:
+        raise UnsupportedSQLError("FROM に表を書いてください。")
+    join: Join | None = None
+    scope: Scope = None
+    if source.get("type") == "JOIN":
+        table, join = _join(source)
+        scope = (table, join.table)
+    elif source.get("type") == "BASE_TABLE":
+        table = _table_name(source)
+    else:
         raise UnsupportedSQLError(
-            "FROM には表を 1 つだけ書いてください（JOIN やサブクエリはまだ図にできません）。"
+            "FROM には表を 1 つか、2 つの表の JOIN を書いてください（サブクエリはまだ図にできません）。"
         )
-    if source.get("alias") or source.get("schema_name") or source.get("catalog_name"):
-        raise UnsupportedSQLError("表の別名やスキーマ名はまだ図にできません。")
     where = node.get("where_clause")
     return Select(
-        table=source["table_name"],
-        columns=tuple(_column_item(item) for item in node["select_list"]),
-        where=None if where is None else _cond(where),
+        table=table,
+        columns=tuple(_column_item(item, scope) for item in node["select_list"]),
+        where=None if where is None else _cond(where, scope),
+        join=join,
     )
 
 
-def _column_item(item: Node) -> str:
+def _table_name(source: Node) -> str:
+    if source.get("type") != "BASE_TABLE":
+        raise UnsupportedSQLError(
+            "JOIN できるのは 2 つの表までです（3 つ以上の表やサブクエリはまだ図にできません）。"
+        )
+    if source.get("alias") or source.get("schema_name") or source.get("catalog_name"):
+        raise UnsupportedSQLError("表の別名やスキーマ名はまだ図にできません。")
+    return cast(str, source["table_name"])
+
+
+def _join(source: Node) -> tuple[str, Join]:
+    """2 つの表の JOIN を読む。左の表の名前と、結合の中身を返す。"""
+    join_type = source.get("join_type")
+    if source.get("ref_type") != "REGULAR" or join_type not in _JOIN_KINDS:
+        if join_type == "RIGHT":
+            raise UnsupportedSQLError(
+                "RIGHT JOIN はまだ図にできません。左右の表を入れ替えて LEFT JOIN で書いてください。"
+            )
+        raise UnsupportedSQLError(
+            "JOIN は INNER JOIN と LEFT JOIN だけを図にできます"
+            "（FULL / CROSS / NATURAL などはまだ図にできません）。"
+        )
+    if source.get("alias"):
+        raise UnsupportedSQLError("JOIN 全体の別名はまだ図にできません。")
+    if source.get("using_columns"):
+        raise UnsupportedSQLError(
+            "USING はまだ図にできません。ON で「表.列 = 表.列」の形に書いてください。"
+        )
+    left, right = _table_name(source["left"]), _table_name(source["right"])
+    if left == right:
+        raise UnsupportedSQLError("同じ表どうしの JOIN はまだ図にできません。")
+    cond = source.get("condition")
+    if (
+        cond is None
+        or cond["class"] != "COMPARISON"
+        or cond["type"] != "COMPARE_EQUAL"
+        or cond["left"]["class"] != "COLUMN_REF"
+        or cond["right"]["class"] != "COLUMN_REF"
+    ):
+        raise UnsupportedSQLError(
+            "JOIN の ON には「表.列 = 表.列」の等しさ 1 つだけを書いてください"
+            "（AND で条件を足す形はまだ図にできません）。"
+        )
+    scope = (left, right)
+    a, b = _column_name(cond["left"], scope), _column_name(cond["right"], scope)
+    if a.split(".", 1)[0] == b.split(".", 1)[0]:
+        raise UnsupportedSQLError(
+            "JOIN の ON では、左右それぞれの表の列どうしを比べてください。"
+        )
+    # ON products.id = orders.product_id と ON orders.product_id = products.id は同じ意味。
+    # 左の表の列が先に来るようにそろえる。
+    if a.split(".", 1)[0] != left:
+        a, b = b, a
+    return left, Join(kind=_JOIN_KINDS[join_type], table=right, left_key=a, right_key=b)
+
+
+def _column_item(item: Node, scope: Scope) -> str:
     if item.get("alias"):
         raise UnsupportedSQLError("列の別名（AS）はまだ図にできません。")
     if (
         item["class"] == "STAR"
+        and not item.get("relation_name")
         and not item.get("exclude_list")
         and not item.get("replace_list")
     ):
         return "*"
     if item["class"] == "COLUMN_REF":
-        return _column_name(item)
+        return _column_name(item, scope)
     raise UnsupportedSQLError(
         "取り出す列には列名か * だけを書いてください（計算式や関数はまだ図にできません）。"
     )
 
 
-def _column_name(item: Node) -> str:
+def _column_name(item: Node, scope: Scope) -> str:
     names = item["column_names"]
-    if len(names) != 1:
-        raise UnsupportedSQLError("「表.列」の形の列名はまだ図にできません。")
-    return cast(str, names[0])
+    if scope is None:
+        if len(names) != 1:
+            raise UnsupportedSQLError("「表.列」の形の列名はまだ図にできません。")
+        return cast(str, names[0])
+    # 結合した SELECT では、どちらの表の列かを図に書くので「表.列」の形を求める。
+    if len(names) != 2 or names[0] not in scope:
+        raise UnsupportedSQLError(
+            "JOIN した SQL では、列名を「表.列」の形（例: products.price）で書いてください。"
+        )
+    return f"{names[0]}.{names[1]}"
 
 
-def _cond(node: Node) -> Cond:
+def _cond(node: Node, scope: Scope) -> Cond:
     cls = node["class"]
     if cls == "CONJUNCTION":
         kind = "and" if node["type"] == "CONJUNCTION_AND" else "or"
-        return BoolGroup(kind=kind, children=_flatten(kind, node["children"]))
+        return BoolGroup(kind=kind, children=_flatten(kind, node["children"], scope))
     if cls == "OPERATOR" and node["type"] == "OPERATOR_NOT":
         (child,) = node["children"]
-        return Not(_cond(child))
+        return Not(_cond(child, scope))
     if cls == "COMPARISON" and node["type"] in _COMPARE_OPS:
-        return _compare(node)
+        return _compare(node, scope)
     raise UnsupportedSQLError(
         "条件には「列 と 値 の比較」を AND / OR / NOT でつないだものだけを書いてください。"
     )
 
 
-def _flatten(kind: str, children: list[Node]) -> tuple[Cond, ...]:
+def _flatten(kind: str, children: list[Node], scope: Scope) -> tuple[Cond, ...]:
     """(a OR b) OR c のような同じ種類の入れ子を、1 つのまとまりにならす。"""
     out: list[Cond] = []
     for child in children:
-        cond = _cond(child)
+        cond = _cond(child, scope)
         if isinstance(cond, BoolGroup) and cond.kind == kind:
             out.extend(cond.children)
         else:
@@ -190,13 +270,15 @@ def _flatten(kind: str, children: list[Node]) -> tuple[Cond, ...]:
     return tuple(out)
 
 
-def _compare(node: Node) -> Compare:
+def _compare(node: Node, scope: Scope) -> Compare:
     op = _COMPARE_OPS[node["type"]]
     left, right = node["left"], node["right"]
     if left["class"] == "COLUMN_REF" and right["class"] == "CONSTANT":
-        return Compare(column=_column_name(left), op=op, value=_value(right))
+        return Compare(column=_column_name(left, scope), op=op, value=_value(right))
     if left["class"] == "CONSTANT" and right["class"] == "COLUMN_REF":
-        return Compare(column=_column_name(right), op=_FLIPPED[op], value=_value(left))
+        return Compare(
+            column=_column_name(right, scope), op=_FLIPPED[op], value=_value(left)
+        )
     raise UnsupportedSQLError(
         "比較は「列 と 値」の形だけを図にできます（列どうしや計算式はまだ図にできません）。"
     )

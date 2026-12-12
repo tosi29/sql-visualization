@@ -14,7 +14,18 @@
 
 * 型A・型B を UNION（和集合）、INTERSECT（積集合）、EXCEPT（差集合）で組み合わせる
 
-JOIN は将来の課題。データは `schema.sql` の商品表 1 つだけ。
+2 つの表を JOIN で結びつける形（11〜15）:
+
+* INNER JOIN（両方に相手がある組だけ）と LEFT JOIN（左の表の行はすべて残す）
+* 結合すると行が消える・増えるところを見せるため、`schema.sql` の注文表には、
+  注文が 2 件ある商品、注文の無い商品、商品表に無い商品への注文を入れてある
+* LEFT JOIN の後に右の表の列で WHERE をかけると、相手が無い行が全部落ちて INNER JOIN と同じ結果になる。
+  よくある落とし穴なので、左の表の列でしぼる形（15）と並べて置いている
+
+JOIN した SQL は、どの表の列かを図に書くため、列名を「表.列」の形で書く。
+JOIN できるのは 2 つの表まで、ON は「表.列 = 表.列」の等しさ 1 つだけ。RIGHT / FULL JOIN や USING、表の別名はまだ図にできない。
+
+データは `schema.sql` の商品表と注文表。
 
 ## 形式
 
@@ -26,6 +37,7 @@ JOIN は将来の課題。データは `schema.sql` の商品表 1 つだけ。
 `tests/test_patterns.py` が DuckDB で全パターンを実行し、期待する結果と、
 集合演算と WHERE の論理演算の同値関係（UNION と OR、INTERSECT と AND、EXCEPT と AND NOT）を確かめる。
 AND と OR を括弧なしで混ぜたパターンは、括弧で囲む位置によって結果が変わることも確かめる。
+JOIN のパターンは、重複も含めた行の組を比べ、LEFT JOIN を右の表の列でしぼると INNER JOIN と同じになることを確かめる。
 
 ```
 uv run pytest -q

@@ -15,6 +15,7 @@ from sqlviz.model import (
     Select,
     Value,
     tables,
+    where_drops_unmatched,
 )
 
 _SUFFIX = {
@@ -74,9 +75,30 @@ def _rows(query: Query) -> str:
     return f"{left}のうち、{right}に入らない行"
 
 
+def _join_summary(query: Select) -> str:
+    assert query.join is not None
+    join = query.join
+    left, right = query.table, join.table
+    on = f"「{join.left_key} = {join.right_key}」"
+    if join.kind == "inner":
+        head = f"{left} と {right} を{on}で結びつけ、両方に相手がある組"
+        if query.where is None:
+            return f"{head}を取り出す。"
+        return f"{head}のうち、{cond_text(query.where)}の組を取り出す。"
+    head = f"{left} に {right} を{on}で結びつけ（相手が無い {left} の行も残し）、"
+    if query.where is None:
+        return f"{head}すべての組を取り出す。"
+    text = f"{head}{cond_text(query.where)}の組を取り出す。"
+    if where_drops_unmatched(query):
+        text += f"ただしこの条件では、相手が無い {left} の行は 1 行も残らない。"
+    return text
+
+
 def summarize(query: Query) -> str:
     """図に添える「何を探しているか」の一文。"""
     source = "・".join(tables(query))
+    if isinstance(query, Select) and query.join is not None:
+        return _join_summary(query)
     if isinstance(query, Select):
         if query.where is None:
             return f"{source} から、すべての行を取り出す。"
