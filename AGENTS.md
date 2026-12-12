@@ -19,6 +19,7 @@ AIが書いたSQLの意味を、一般の人が視覚的に理解できるよう
 * `patterns/`: 図の題材にする SQL（1 パターン 1 ファイル）
 * `sqlviz/`: SQL を解析して図（SVG）を描くライブラリ
   * `parse.py` / `model.py` / `describe.py`: どの描き方にも共通の、SQL を読む部分
+  * `counts.py`: 各関門を通った行の数を DuckDB で数える。カタログは `patterns/schema.sql` のデータで件数つきの図を描く
   * `renderers/`: 描き方。1 つ 1 ファイルで、`renderers/__init__.py` の `RENDERERS` に登録する
 * `catalog/`: `patterns/` から図のカタログを組み立てるビルドスクリプト
 * `explorations/`: 描き方の候補を手で組んだ見本（1 案 1 フォルダ）。決定論で描く決まりの外に置く。

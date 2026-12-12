@@ -30,8 +30,10 @@ def text_width(text: str, size: float = FONT) -> float:
 
 
 class Canvas:
-    def __init__(self) -> None:
+    def __init__(self, total: int | None = None) -> None:
         self.parts: list[str] = []
+        # 件数つきで描くときの基準の行数（線の太さを決める）。None なら件数なし。
+        self.total = total
 
     def add(self, element: str) -> None:
         self.parts.append(element)
@@ -60,6 +62,7 @@ class Canvas:
         color: str = LINE,
         dashed: bool = False,
         arrow: bool = True,
+        width: float = 2,
     ) -> None:
         """点を順に結ぶ線。arrow なら最後の点に下向きの矢じりを付ける。"""
         if arrow:
@@ -70,13 +73,16 @@ class Canvas:
             body = points
         dash = ' stroke-dasharray="6 4"' if dashed else ""
         pts = " ".join(f"{fmt(px)},{fmt(py)}" for px, py in body)
+        # 太い線は角を丸めて、折れ曲がりの外側が尖って飛び出さないようにする。
+        join = ' stroke-linejoin="round"' if width != 2 else ""
         self.add(
-            f'<polyline points="{pts}" fill="none" stroke="{color}" stroke-width="2"{dash}/>'
+            f'<polyline points="{pts}" fill="none" stroke="{color}" stroke-width="{fmt(width)}"{dash}{join}/>'
         )
         if arrow:
             lx, ly = points[-1]
+            half = max(5.0, width / 2 + 3)
             self.add(
-                f'<polygon points="{fmt(lx - 5)},{fmt(ly - 9)} {fmt(lx + 5)},{fmt(ly - 9)} '
+                f'<polygon points="{fmt(lx - half)},{fmt(ly - 9)} {fmt(lx + half)},{fmt(ly - 9)} '
                 f'{fmt(lx)},{fmt(ly)}" fill="{color}"/>'
             )
 
@@ -86,16 +92,24 @@ class Block:
 
     w: float
     h: float
+    # 件数つきで描くとき、この部品を出て下へ進む行の数。件数なしなら None。
+    count: int | None = None
 
     def draw(self, c: Canvas, x: float, y: float) -> None:
         raise NotImplementedError
 
 
-def render_block(block: Block, *, margin: float = MARGIN, title: str = "") -> str:
+def render_block(
+    block: Block,
+    *,
+    margin: float = MARGIN,
+    title: str = "",
+    total: int | None = None,
+) -> str:
     """部品 1 つを SVG 文字列にする。白い下地を敷くので、暗い画面でも読める。"""
     width = block.w + 2 * margin
     height = block.h + 2 * margin
-    canvas = Canvas()
+    canvas = Canvas(total)
     block.draw(canvas, margin, margin)
     label = f"<title>{escape(title)}</title>" if title else ""
     return (

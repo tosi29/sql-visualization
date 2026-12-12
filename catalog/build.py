@@ -11,6 +11,9 @@ docs/ は GitHub Pages でそのまま公開する前提の生成物。手で編
 explorations/<名前>/page.html（描き方の候補を手で組んだ見本）は、docs/explorations/<名前>/ に
 そのまま写し、トップページの「アイデアの見本」から辿れるようにする。
 
+図は patterns/schema.sql のサンプルデータで各関門を通った行の数を数え、件数つきで描く
+（件数を描き込めない描き方や、サンプルデータに無い表を読む SQL は件数なしで描く）。
+
 描き方は sqlviz.renderers.RENDERERS の順に、パターンごとのページへ横に並べる。
 同じ SQL を描き方どうしで見比べるためのカタログなので、描き方ごとにページを分けない。
 """
@@ -18,14 +21,18 @@ explorations/<名前>/page.html（描き方の候補を手で組んだ見本）�
 from __future__ import annotations
 
 import argparse
+import contextlib
 import re
 import shutil
 from dataclasses import dataclass
 from html import escape, unescape
 from pathlib import Path
 
+import duckdb
+
 from sqlviz import (
     RENDERERS,
+    Counter,
     Query,
     Renderer,
     UnsupportedSQLError,
@@ -37,6 +44,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PATTERNS = ROOT / "patterns"
 DOCS = ROOT / "docs"
 EXPLORATIONS = ROOT / "explorations"
+SCHEMA_NAME = "schema.sql"
 STYLE = Path(__file__).resolve().parent / "style.css"
 
 SITE_TITLE = "SQL の図カタログ"
@@ -75,7 +83,13 @@ def split_header(text: str) -> tuple[list[str], str]:
     return header, "\n".join(lines).strip()
 
 
-def load_pattern(path: Path, root: Path) -> Pattern:
+def load_counter(root: Path) -> Counter | None:
+    """パターンのフォルダにある schema.sql からサンプルデータを作る。無ければ None。"""
+    schema = root / SCHEMA_NAME
+    return Counter.from_file(schema) if schema.is_file() else None
+
+
+def load_pattern(path: Path, root: Path, counter: Counter | None = None) -> Pattern:
     text = path.read_text(encoding="utf-8")
     header, body = split_header(text)
     slug = "-".join(path.relative_to(root).with_suffix("").parts)
@@ -93,12 +107,20 @@ def load_pattern(path: Path, root: Path) -> Pattern:
         notes,
         body,
         summary,
-        tuple(draw(r, query, summary) for r in RENDERERS),
+        tuple(draw(r, query, summary, counter) for r in RENDERERS),
     )
 
 
-def draw(renderer: Renderer, query: Query, summary: str) -> Figure:
+def draw(
+    renderer: Renderer, query: Query, summary: str, counter: Counter | None = None
+) -> Figure:
     try:
+        if counter is not None:
+            # サンプルデータで数えられない SQL（無い表や列を読むもの）は件数なしで描く。
+            with contextlib.suppress(duckdb.Error):
+                return Figure(
+                    renderer, renderer.draw(query, title=summary, counter=counter), None
+                )
         return Figure(renderer, renderer.draw(query, title=summary), None)
     except UnsupportedSQLError as exc:
         return Figure(renderer, None, str(exc))
@@ -163,7 +185,7 @@ def index_html(patterns: list[Pattern], explorations: list[tuple[str, str]]) -> 
         for p in patterns
     )
     body = f"""<h1>{escape(SITE_TITLE)}</h1>
-<p class="lead">AI が書いた SQL の意味を、決まったルールで描いた図から読み取るための試作です。図はどれも、SQL を解析してプログラムで描いています。同じ SQL からは、いつも同じ図ができます。</p>
+<p class="lead">AI が書いた SQL の意味を、決まったルールで描いた図から読み取るための試作です。図はどれも、SQL を解析してプログラムで描いています。同じ SQL からは、いつも同じ図ができます。線の太さと「N 件」は、サンプルデータ（patterns/schema.sql）でその道を通った行の数です。</p>
 <section>
 <h2>図の読み方</h2>
 <p>描き方ごとの見本です。パターンのページでは、同じ SQL を描き方ごとに並べています。</p>
@@ -241,8 +263,10 @@ def build(
 
     explorations/<名前>/page.html は、そのまま out/explorations/<名前>/index.html に写す。
     """
+    counter = load_counter(patterns_dir)
     patterns = [
-        load_pattern(path, patterns_dir) for path in find_patterns(patterns_dir)
+        load_pattern(path, patterns_dir, counter)
+        for path in find_patterns(patterns_dir)
     ]
     for sub in ("patterns", "assets", "explorations"):
         if (out / sub).exists():
